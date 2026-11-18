@@ -45,8 +45,9 @@ import kotlin.math.roundToInt
  * Playback: how the app sends a piece to the piano, in one section. Pause before each piece (Off,
  * then half seconds up to 5 s; 2 s at first), Default tempo, Transpose and Velocity (steppers), with the line under
  * Velocity on the piano's Full power; then how a piece is played (v1.16 — M44): Dynamic range (chips), Quietest note
- * (a stepper), Expression (chips) and Re-strike time (Auto, then 60–250 ms); then Fold notes outside C1–B7 and Skip
- * drum channel (switches), each with its one-line note (v1.13). The hub's row reads the pause and the default tempo,
+ * (a stepper), Expression (chips), Melody louder (a switch, M84), Re-strike time (Auto, then 60–250 ms) and Hold notes
+ * for the pedal (a switch, M84: the tablet's own, both on at first); then Fold notes outside C1–B7 and Skip drum channel
+ * (switches), each with its one-line note (v1.13). The hub's row reads the pause and the default tempo,
  * "2 s pause · 100%". The tablet's own sound has its own page since v1.13 ([TabletSoundPage]).
  */
 @Composable
@@ -106,6 +107,9 @@ fun PlaybackPage(settings: PianoSettings, vm: PianoViewModel) {
             note = SettingNotes.EXPRESSION,
         )
     }
+    Anchored(PageRows.MELODY_LOUDER.anchor) {
+        SwitchRow(PageRows.MELODY_LOUDER.label, settings.melodyLouder, vm::setMelodyLouder, note = SettingNotes.MELODY_LOUDER)
+    }
     Anchored(PageRows.RESTRIKE.anchor) {
         val pianoMs = PlaybackCopy.pianoRepeatMs(piano)
         StepperRow(PageRows.RESTRIKE.label, note = SettingNotes.RESTRIKE) {
@@ -115,6 +119,9 @@ fun PlaybackPage(settings: PianoSettings, vm: PianoViewModel) {
                 { vm.setRestrike(restrikeStep(settings.restrikeMs, it)) },
             )
         }
+    }
+    Anchored(PageRows.PEDAL_HOLD.anchor) {
+        SwitchRow(PageRows.PEDAL_HOLD.label, settings.pedalHold, vm::setPedalHold, note = SettingNotes.PEDAL_HOLD)
     }
     Anchored(PageRows.FOLD.anchor) { SwitchRow(PageRows.FOLD.label, settings.foldOutOfRange, vm::setFold, note = SettingNotes.FOLD) }
     Anchored(PageRows.SKIP_DRUMS.anchor) { SwitchRow(PageRows.SKIP_DRUMS.label, settings.skipDrumChannel, vm::setSkipDrums, note = SettingNotes.SKIP_DRUMS) }

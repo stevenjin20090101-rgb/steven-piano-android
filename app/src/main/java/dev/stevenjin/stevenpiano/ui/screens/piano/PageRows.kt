@@ -14,6 +14,7 @@ import dev.stevenjin.stevenpiano.ui.FirmwareCopy
 import dev.stevenjin.stevenpiano.ui.InstrumentCopy
 import dev.stevenjin.stevenpiano.ui.ListenCopy
 import dev.stevenjin.stevenpiano.ui.LockCopy
+import dev.stevenjin.stevenpiano.ui.PlaybackCopy
 import dev.stevenjin.stevenpiano.ui.PowerCopy
 import dev.stevenjin.stevenpiano.ui.SettingsPage
 import dev.stevenjin.stevenpiano.ui.SystemCopy
@@ -70,6 +71,8 @@ object PageRows {
     val QUIETEST_NOTE = AppRow("playback.floor", "Quietest note", SettingsPage.Playback, null, listOf("soft notes", "dynamics", "velocity floor", "minimum"))
     val EXPRESSION = AppRow("playback.expression", "Expression", SettingsPage.Playback, null, listOf("humanize", "humanise", "dynamics", "phrasing", "musical"))
     val RESTRIKE = AppRow("playback.restrike", "Re-strike time", SettingsPage.Playback, null, listOf("repeat", "repeated notes", "re-strike", "trill", "tremolo"))
+    val MELODY_LOUDER = AppRow("playback.melody", PlaybackCopy.MELODY_LOUDER, SettingsPage.Playback, null, listOf("tune", "right hand", "accompaniment", "background", "loudness"))
+    val PEDAL_HOLD = AppRow("playback.pedal", PlaybackCopy.PEDAL_HOLD, SettingsPage.Playback, null, listOf("sustain", "damper", "pedal", "hold", "ring"))
     val FOLD = AppRow("playback.fold", "Fold notes outside C1–B7", SettingsPage.Playback, null, listOf("range", "octave", "low notes", "high notes"))
     val SKIP_DRUMS = AppRow("playback.drums", "Skip drum channel", SettingsPage.Playback, null, listOf("percussion", "channel 10"))
 
@@ -141,7 +144,7 @@ object PageRows {
         CHOOSE_KEYBOARD, FORGET_KEYBOARD,
         CHECK_PIANO_UPDATES, LOCK, LOCK_PAIR, LOCK_UNLOCK, LOCK_GUEST, END_GUEST,
         PAIR_PLUG, PLUG_SWITCH, FORGET_PLUG,
-        PAUSE, DEFAULT_TEMPO, TRANSPOSE, VELOCITY, DYNAMIC_RANGE, QUIETEST_NOTE, EXPRESSION, RESTRIKE, FOLD, SKIP_DRUMS,
+        PAUSE, DEFAULT_TEMPO, TRANSPOSE, VELOCITY, DYNAMIC_RANGE, QUIETEST_NOTE, EXPRESSION, MELODY_LOUDER, RESTRIKE, PEDAL_HOLD, FOLD, SKIP_DRUMS,
         TABLET_SOUND, TABLET_VOLUME, SOUND_FILE,
         PLAY_ANYWAY, ADD_SECTION,
         WEB_PANEL, WEB_ADDRESS, WEB_PIN, OVER_INTERNET, RELAY_ADDRESS, ENROL, FORGET_CLOUD,

@@ -90,6 +90,8 @@ object SettingNotes {
     const val QUIETEST_NOTE = "Softer notes are raised to this, so they still strike"
     const val EXPRESSION = "Shapes loudness and timing as a pianist would"
     const val RESTRIKE = "The least time between two strikes of one key"
+    const val MELODY_LOUDER = "Plays the melody louder and the rest softer"
+    const val PEDAL_HOLD = "Holds keys for the pedal; lets go before the safety limit"
     const val FOLD = "Moves notes the piano lacks into its range"
     const val SKIP_DRUMS = "Skips the drum part of a file"
 

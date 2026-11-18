@@ -308,6 +308,10 @@ class PianoViewModel(private val graph: AppGraph, private val saved: SavedStateH
 
     fun setRestrike(ms: Int) = edit { setRestrike(ms) }
 
+    fun setMelodyLouder(on: Boolean) = edit { setMelodyLouder(on) }   // M84
+
+    fun setPedalHold(on: Boolean) = edit { setPedalHold(on) }   // M84
+
     fun setArtworkMonochrome(on: Boolean) = edit { setArtworkMonochrome(on) }
 
     fun setFetchArtworkAutomatically(on: Boolean) = edit { setFetchArtworkAutomatically(on) }

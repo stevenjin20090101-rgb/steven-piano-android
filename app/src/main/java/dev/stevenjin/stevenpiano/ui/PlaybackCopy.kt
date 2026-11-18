@@ -15,8 +15,8 @@ import dev.stevenjin.stevenpiano.player.PianoFacts
 
 /**
  * What the Playback page says of how a piece is played (DESIGN.md › v1.16 — M44): the chips of Dynamic range and
- * Expression, the re-strike time's value, and the line under Velocity about the piano's Full power. The rows' notes are
- * [SettingNotes]'.
+ * Expression, the re-strike time's value, the line under Velocity about the piano's Full power, and (M84) the labels of
+ * Melody louder and Hold notes for the pedal. The rows' notes are [SettingNotes]'.
  */
 object PlaybackCopy {
     /** Dynamic range's chips, in `DynamicRange`'s order. */
@@ -24,6 +24,12 @@ object PlaybackCopy {
 
     /** Expression's chips, in `ExpressionLevel`'s order. */
     val EXPRESSIONS = listOf("Off", "Light", "Full")
+
+    /** M84: the melody louder, the rest the background (`player.Melody`). */
+    const val MELODY_LOUDER = "Melody louder"
+
+    /** M84: a piano without a pedal holds the keys for the piece's (`player.PedalHold`). */
+    const val PEDAL_HOLD = "Hold notes for the pedal"
 
     const val FULL_POWER_ON =
         "Full power is on: every note strikes at full strength, and the piano's power boards stay steady. It stays on until someone switches it off."
