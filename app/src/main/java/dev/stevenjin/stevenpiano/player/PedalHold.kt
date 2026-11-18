@@ -62,10 +62,10 @@ internal object PedalHold {
         for (k in 0 until NoteTable.KEYS) {
             for (j in groups.starts[k] until groups.starts[k + 1] - 1) next[groups.notes[j]] = t.onset[groups.notes[j + 1]]
         }
-        // The notes the pedal would hold, each to the latest it may.
+        // The notes the pedal would hold, each to the latest it may; keyed by when the music lets go, then by place.
         val until = LongArray(t.size)
         var held = 0
-        val candidates = IntArray(t.size)
+        val candidates = LongArray(t.size)
         for (i in 0 until t.size) {
             if (!t.kept[i] || !t.shapes(i)) continue
             val release = t.end[i]
@@ -75,11 +75,12 @@ internal object PedalHold {
             if (next[i] != Long.MAX_VALUE) latest = minOf(latest, next[i] - releaseGapMicros)
             if (latest <= release) continue
             until[i] = latest
-            candidates[held++] = i
+            candidates[held++] = (release shl INDEX_BITS) or i.toLong()
         }
         if (held == 0) return
-        // In the order they're let go of by the music (then by strike): at most MOST_HELD at once, the oldest strike out first.
-        val order = candidates.copyOf(held).sortedWith(compareBy<Int>({ t.end[it] }, { t.onset[it] }, { it }))
+        // In the order the music lets go of them: at most MOST_HELD at once, the oldest strike out first.
+        candidates.sort(0, held)
+        val order = IntArray(held) { (candidates[it] and INDEX_MASK).toInt() }
         val holding = IntArray(MOST_HELD)
         var count = 0
         for (i in order) {
@@ -138,6 +139,9 @@ internal object PedalHold {
         return if (release < up) up else NONE_UP
     }
 
+    /** A note's place in a sort key, below its release time (under a day: 37 bits): eight million and more, as [NoteTable]'s. */
+    private const val INDEX_BITS = 23
+    private const val INDEX_MASK = (1L shl INDEX_BITS) - 1
     private const val CONTROL_CHANGE = 0xB0
     private const val MICROS_PER_MS = 1_000L
     private const val FULL_TEMPO = 100
