@@ -656,9 +656,10 @@ class AppGraph(private val app: Application) {
                 applied = s
             }
         }
-        // The piano's repeat period (v1.16 — M44): the re-strike time on Auto, with which the player shapes the next piece.
+        // The piano's repeat period (v1.16 — M44): the re-strike time on Auto, with which the player shapes the next piece;
+        // M84: its pedal, its hold watchdog and its loudness steps, for the pedal held by the keys and the melody's bands.
         appScope.launch {
-            pianoSettings.state.map { PianoFacts.read((it as? PianoState.Ready)?.facts?.get(REPEAT_FACT)) }
+            pianoSettings.state.map { (it as? PianoState.Ready).let { ready -> PianoFacts.of(ready?.values, ready?.facts) } }
                 .distinctUntilChanged()
                 .collect(player::setPianoFacts)
         }
@@ -852,9 +853,6 @@ class AppGraph(private val app: Application) {
 
         /** The piano's Full power, which the firmware turns off when the volume goes below 100. */
         const val PIANO_FULL_POWER = "fullpower"
-
-        /** The piano's steady repeat period, a fact of its `dump` (v1.16 — M44). */
-        const val REPEAT_FACT = "repeatms"
 
         /**
          * How long a sweep waits for the 24 V rail to come up before it gives up (v1.26). v1.38 — M75: 45 s, as a piano

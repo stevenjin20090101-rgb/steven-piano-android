@@ -81,30 +81,23 @@ internal object Expression {
         if (level == ExpressionLevel.OFF) return
         val full = level == ExpressionLevel.FULL
         val scale = if (full) 2.0 else 1.0
-        // The notes shaped, in time order (the table's order is the events').
-        var shaped = 0
-        for (i in 0 until t.size) if (t.shapes(i)) shaped++
-        if (shaped == 0) return
-        val order = IntArray(shaped)
-        shaped = 0
-        for (i in 0 until t.size) if (t.shapes(i)) order[shaped++] = i
+        val order = order(t)
+        if (order.isEmpty()) return
         val starts = clusters(t, order)
         val clusters = starts.size - 1
         val split = hands != null && hands.size == t.size
         val factor = DoubleArray(t.size) { 1.0 }
 
         // Roles.
-        val melodyOf = IntArray(clusters) { NONE }
+        val melodyOf = melodyOf(t, order, starts, hands)
         for (c in 0 until clusters) {
-            var melody = NONE
+            val melody = melodyOf[c]
             var bass = NONE
             for (p in starts[c] until starts[c + 1]) {
                 val i = order[p]
-                if ((!split || hands!![i] == Hands.RIGHT) && (melody == NONE || t.key[i] > t.key[melody])) melody = i
                 if ((!split || hands!![i] == Hands.LEFT) && (bass == NONE || t.key[i] < t.key[bass])) bass = i
             }
             if (bass == melody) bass = NONE   // a note alone is the melody
-            melodyOf[c] = melody
             for (p in starts[c] until starts[c + 1]) {
                 val i = order[p]
                 factor[i] *= 1 + scale * when (i) {
@@ -210,6 +203,46 @@ internal object Expression {
             if (next[i] != NONE) until = minOf(until, t.onset[next[i]] - releaseGapMicros)
             if (until > t.end[i]) t.end[i] = until
         }
+    }
+
+    /**
+     * The melody (M84, [Melody]'s when the file names no melody track): the melody note of each cluster, as the roles
+     * have it, true; every other note false.
+     */
+    fun melody(t: NoteTable, hands: ByteArray?): BooleanArray {
+        val sung = BooleanArray(t.size)
+        val order = order(t)
+        if (order.isEmpty()) return sung
+        for (i in melodyOf(t, order, clusters(t, order), hands)) if (i != NONE) sung[i] = true
+        return sung
+    }
+
+    /** The notes [t] shapes, in time order (the table's order is the events'). */
+    private fun order(t: NoteTable): IntArray {
+        var shaped = 0
+        for (i in 0 until t.size) if (t.shapes(i)) shaped++
+        val order = IntArray(shaped)
+        shaped = 0
+        for (i in 0 until t.size) if (t.shapes(i)) order[shaped++] = i
+        return order
+    }
+
+    /**
+     * Each cluster's melody note (the clusters [starts] of [order]): its highest right-hand note, with no hands known its
+     * highest; [NONE] for a cluster of the left hand alone.
+     */
+    private fun melodyOf(t: NoteTable, order: IntArray, starts: IntArray, hands: ByteArray?): IntArray {
+        val split = hands != null && hands.size == t.size
+        val melodyOf = IntArray(starts.size - 1) { NONE }
+        for (c in melodyOf.indices) {
+            var melody = NONE
+            for (p in starts[c] until starts[c + 1]) {
+                val i = order[p]
+                if ((!split || hands!![i] == Hands.RIGHT) && (melody == NONE || t.key[i] > t.key[melody])) melody = i
+            }
+            melodyOf[c] = melody
+        }
+        return melodyOf
     }
 
     /** Where each cluster starts, as positions in [order]; the last entry is the end of the last. */

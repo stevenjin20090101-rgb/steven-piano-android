@@ -68,8 +68,9 @@ class PlayablePiece(val id: Long, val title: String, val composer: String, val m
  * Each piece's hands, suggested fingering and chord names are worked out on [compute] as it loads,
  * before it is shown and played; the fingering again when transpose or folding changes the keys played.
  * As it loads, what it sounds is shaped once ([Performance], v1.16 — M44: expression, dynamic range and the quietest
- * note, repeats that keep the rhythm) with the settings and the piano's facts of that moment ([setPerformance],
- * [setPianoFacts]); a change while it plays shapes the next piece. The router's re-strike time is the shorter of the
+ * note, repeats that keep the rhythm; M84: the melody louder, the pedal held by the keys) with the settings, the piano's
+ * facts, the default tempo and the Velocity of that moment ([setPerformance], [setPianoFacts]); a change while it plays
+ * shapes the next piece. The router's re-strike time is the shorter of the
  * one the piece loaded was shaped with and the one the settings give now, so a longer one never thins a piece
  * shaped for a shorter one, and a shorter one counts at once.
  * A piece or a fingering replaced while it is worked out stops at the analyses' next checkpoint, and a
@@ -668,6 +669,7 @@ class Player(
             val fold = _state.value.fold
             val shaping = performance
             val facts = pianoFacts.copy(freeRepeats = profile.minOnsetGapMicros == 0L)
+            val velocity = _state.value.velocityPct
             // The chords while the hands, then the fingering and what the piece sounds are worked out: a long
             // performance takes tens of milliseconds for each on a phone.
             val worked = withContext(compute) {
@@ -675,7 +677,7 @@ class Player(
                     val chords = async { chordsOf(midi, checkpoint()) }
                     val hands = handsOf(midi, checkpoint())
                     val fingers = fingersOf(midi.notes, hands, transpose, fold, checkpoint())
-                    val played = performed(midi, hands, shaping, facts, checkpoint())
+                    val played = performed(midi, hands, shaping, facts, tempo, velocity, checkpoint())
                     Worked(hands, fingers, chords.await(), played)
                 }
             }
@@ -735,10 +737,19 @@ class Player(
 
     /**
      * What [midi] sounds as [settings] and [facts] shape it ([Performance]; its notes, which the roll and the score draw,
-     * stay the file's); the file as it is if shaping fails: a way of playing must never stop a piece from playing.
+     * stay the file's), starting at [tempoPct] through the router's [velocityPct]; the file as it is if shaping fails: a
+     * way of playing must never stop a piece from playing.
      */
-    private fun performed(midi: MidiPiece, hands: ByteArray, settings: PerformanceSettings, facts: PianoFacts, checkpoint: () -> Unit): MidiPiece = try {
-        Performance.shape(midi, hands.takeIf { it.size == midi.notes.size }, settings, facts, checkpoint)
+    private fun performed(
+        midi: MidiPiece,
+        hands: ByteArray,
+        settings: PerformanceSettings,
+        facts: PianoFacts,
+        tempoPct: Int,
+        velocityPct: Int,
+        checkpoint: () -> Unit,
+    ): MidiPiece = try {
+        Performance.shape(midi, hands.takeIf { it.size == midi.notes.size }, settings, facts, checkpoint, tempoPct, velocityPct)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

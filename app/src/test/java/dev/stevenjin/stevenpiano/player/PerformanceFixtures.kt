@@ -28,8 +28,8 @@ class Score {
         events += Event(atMs + lengthMs, 1) { noteOff(atMs + lengthMs, key, channel) }
     }
 
-    fun cc(atMs: Long, controller: Int, value: Int) {
-        events += Event(atMs, 0) { cc(atMs, controller, value) }
+    fun cc(atMs: Long, controller: Int, value: Int, channel: Int = 0) {
+        events += Event(atMs, 0) { cc(atMs, controller, value, channel) }
     }
 
     fun writeTo(track: SmfBuilder.Track) = events.sortedWith(compareBy({ it.atMs }, { it.rank })).forEach { it.write(track) }
@@ -62,8 +62,8 @@ fun MidiPiece.sounded(): List<Sounded> {
 /** The controller events (the pedal) of [this]: time, controller, value. */
 fun MidiPiece.controllers(): List<Triple<Long, Int, Int>> = events.filter { it.command == 0xB0 }.map { Triple(it.atMicros, it.data1, it.data2) }
 
-/** Only Repeats at work: no expression, the range natural, the floor as low as it goes. */
-val RepeatsOnly = PerformanceSettings(dynamicRange = DynamicRange.NATURAL, velocityFloor = 1, expression = ExpressionLevel.OFF)
+/** Only Repeats at work: no expression, the range natural, the floor as low as it goes, the melody as loud as the rest. */
+val RepeatsOnly = PerformanceSettings(dynamicRange = DynamicRange.NATURAL, velocityFloor = 1, expression = ExpressionLevel.OFF, melodyLouder = false)
 
 /** A MIDI piano: repeats stay as the file has them. */
 val FreeRepeats = PianoFacts(freeRepeats = true)

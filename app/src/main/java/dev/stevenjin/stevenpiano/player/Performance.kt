@@ -29,38 +29,76 @@ enum class ExpressionLevel {
 }
 
 /**
- * The four Playback settings that shape how a piece is played (v1.16 — M44), as the player takes them; changed while a
- * piece plays, they shape the next one. [velocityFloor] 1–60; [restrikeMs] [Performance.AUTO], or 60–250 ms.
+ * The Playback settings that shape how a piece is played (v1.16 — M44), as the player takes them; changed while a
+ * piece plays, they shape the next one. [velocityFloor] 1–60; [restrikeMs] [Performance.AUTO], or 60–250 ms. M84:
+ * [melodyLouder] (Melody louder, [Melody]) and [pedalHold] (Hold notes for the pedal, [PedalHold]), both on at first.
  */
 data class PerformanceSettings(
     val dynamicRange: DynamicRange = DynamicRange.NATURAL,
     val velocityFloor: Int = Performance.DEFAULT_FLOOR,
     val expression: ExpressionLevel = ExpressionLevel.LIGHT,
     val restrikeMs: Int = Performance.AUTO,
+    val melodyLouder: Boolean = true,
+    val pedalHold: Boolean = true,
 )
 
 /**
  * What the pre-pass is told of the instrument (v1.16 — M44): [repeatMs], the piano's own steady repeat period (its fact
  * `!repeatms`, `minstrike + gap + 20 ms`: 110 ms at its defaults, 40 ms with Snappy) while a piano that reports one is
  * connected; [freeRepeats], an instrument that strikes a key again whenever it is asked (a MIDI piano), whose repeats
- * stay as the file has them.
+ * stay as the file has them. M84: [pedalOn], the piano's `pedalon` (false: no pedal, so the keys hold for it; null: it
+ * doesn't say); [holdMs], its `hold` (50–4000 ms: its hold watchdog lets a coil go then); [loudness], how loud a
+ * velocity lands on it.
  */
-data class PianoFacts(val repeatMs: Int? = null, val freeRepeats: Boolean = false) {
+data class PianoFacts(
+    val repeatMs: Int? = null,
+    val freeRepeats: Boolean = false,
+    val pedalOn: Boolean? = null,
+    val holdMs: Int? = null,
+    val loudness: Loudness = Loudness.SMOOTH,
+) {
     companion object {
         /** The facts as the piano reports `!repeatms` ([text], null with no piano or no such fact); anything unreadable is none. */
-        fun read(text: String?): PianoFacts = PianoFacts(text?.trim()?.toIntOrNull()?.takeIf { it in 1..MAX_REPEAT_MS })
+        fun read(text: String?): PianoFacts = PianoFacts(repeat(text))
+
+        /**
+         * The facts of a piano's dump (M84): its settings' [values] and its `!` [facts] (without their "!"), null with no
+         * piano. Anything unreadable or out of the firmware's range is unsaid: no pedal holds without both `pedalon` and
+         * `hold`, and the smooth curve's layout without the loudness steps.
+         */
+        fun of(values: Map<String, String>?, facts: Map<String, String>?): PianoFacts {
+            if (values == null || facts == null) return PianoFacts()
+            fun whole(name: String, range: IntRange): Int? = values[name]?.trim()?.toIntOrNull()?.takeIf { it in range }
+            val pedal = when (values[PEDAL_ON]?.trim()) {
+                "0" -> false
+                "1" -> true
+                else -> null
+            }
+            return PianoFacts(repeat(facts[REPEAT_PERIOD]), pedalOn = pedal, holdMs = whole(HOLD, HOLD_MS), loudness = Loudness.of(values, facts))
+        }
+
+        private fun repeat(text: String?): Int? = text?.trim()?.toIntOrNull()?.takeIf { it in 1..MAX_REPEAT_MS }
 
         /** Longer than any the firmware can report (500 + 300 + 20 ms). */
         private const val MAX_REPEAT_MS = 2_000
+        private const val REPEAT_PERIOD = "repeatms"
+        private const val PEDAL_ON = "pedalon"
+        private const val HOLD = "hold"
+
+        /** `hold` as the firmware takes it (BLE_SETTINGS.md › 4). */
+        private val HOLD_MS = 50..4_000
     }
 }
 
 /**
  * How a piece is played (DESIGN.md › v1.16 — M44): one pure pre-pass over the events a piece sends to the instrument,
- * run once as the piece loads, after its hands are known. In order: (a) [Expression], (b) [Dynamics], (c) [Repeats]. It
- * shapes what sounds alone: the notes the roll and the score draw, the hands, the fingering and the chords stay the
- * file's, and so do the pedal's times and the piece's length. Only a piece's notes: the Keys screen and keyboards go
- * through the router as before. A note on the drum channel is left as it is.
+ * run once as the piece loads, after its hands are known. In order: (a) [Expression], (b) [Dynamics] with the melody's
+ * loudness ([Melody], M84), (c) the pedal held by the keys ([PedalHold], M84), (d) [Repeats], whose spacing applies to
+ * what the pedal holds; then the background kept under its band ([Melody.Landing.settle]). It shapes what sounds alone:
+ * the notes the roll and the score draw, the hands, the fingering and the chords stay the file's, and so do the pedal's
+ * times and the piece's length. Only a piece's notes: the Keys screen and keyboards go through the router as before,
+ * and so does everything shaped here, so the router's guards, the power watch's held keys and the piano's watchdog see
+ * the holds as they are. A note on the drum channel is left as it is.
  */
 object Performance {
     /** Re-strike time Auto: the piano's own repeat period, else [DEFAULT_RESTRIKE_MS]. */
@@ -79,7 +117,9 @@ object Performance {
     /**
      * [piece] as it is to be played with [settings] on the instrument [facts] describe: the same piece, its events
      * shaped (the piece itself when nothing changes). [hands]: one per note of `piece.notes` (`score.Hands`), or none.
-     * [checkpoint] is called between the parts; it throws to stop the work (a newer piece replacing this one).
+     * [tempoPct], the tempo it starts at, and [velocityPct], the router's Velocity, as they are as it loads (M84: the
+     * pedal's holds are timed for the one, the melody's bands for the other). [checkpoint] is called between the parts;
+     * it throws to stop the work (a newer piece replacing this one).
      */
     fun shape(
         piece: MidiPiece,
@@ -87,14 +127,27 @@ object Performance {
         settings: PerformanceSettings,
         facts: PianoFacts,
         checkpoint: () -> Unit = {},
+        tempoPct: Int = 100,
+        velocityPct: Int = 100,
     ): MidiPiece {
         val notes = NoteTable.read(piece.events) ?: return piece
         val restrike = restrikeMs(settings, facts) * MICROS_PER_MS
+        val gap = Repeats.releaseGapMicros(restrike)
         checkpoint()
-        Expression.shape(notes, hands, piece, settings.expression, Repeats.releaseGapMicros(restrike))
+        Expression.shape(notes, hands, piece, settings.expression, gap)
         checkpoint()
         Dynamics.shape(notes, settings.dynamicRange, settings.velocityFloor)
-        if (!facts.freeRepeats) Repeats.shape(notes, restrike)
+        val loudness = if (facts.freeRepeats) Loudness.SMOOTH else facts.loudness   // a MIDI piano has no steps
+        val melody = if (settings.melodyLouder) Melody.shape(notes, piece, hands, loudness, settings.velocityFloor, velocityPct) else null
+        checkpoint()
+        if (!facts.freeRepeats) {
+            val hold = facts.holdMs
+            if (settings.pedalHold && facts.pedalOn == false && hold != null) {
+                PedalHold.shape(notes, piece.events, PedalHold.capMicros(hold, tempoPct), gap)
+            }
+            Repeats.shape(notes, restrike)
+        }
+        melody?.settle(notes)
         checkpoint()
         return if (notes.changed()) piece.withEvents(notes.events()) else piece
     }
@@ -124,11 +177,26 @@ internal class NoteTable private constructor(
     /** False for a note [Repeats] leaves out. */
     val kept = BooleanArray(size) { true }
 
+    /** Where the pedal took over each note ([PedalHold], M84): its end before; [NOT_HELD] for a note it doesn't hold. */
+    val heldFrom = LongArray(size) { NOT_HELD }
+
+    /** How long the pedal may hold a note from its strike ([PedalHold.capMicros]); [Long.MAX_VALUE] while it holds none. */
+    var holdCapMicros = Long.MAX_VALUE
+
     /** When the piece's last event sounds: no note ends past it, so the piece lasts as long as it did. */
     val lastMicros: Long = source.lastMicros
 
     /** Whether note [i] is one the parts shape: a strike, off the drum channel. */
     fun shapes(i: Int): Boolean = fileVelocity[i] > 0 && channel[i] != NoteRouter.DRUM_CHANNEL
+
+    /**
+     * How long note [i]'s sound lasts once [into], a strike of its key before it, stands for it ([Repeats]): its end,
+     * but what the pedal added no later than [holdCapMicros] from [into]'s own strike, so the pedal's limit holds there too.
+     */
+    fun reachInto(i: Int, into: Int): Long {
+        val from = heldFrom[i]
+        return if (from == NOT_HELD) end[i] else maxOf(from, minOf(end[i], onset[into] + holdCapMicros))
+    }
 
     /** Whether any part changed anything. */
     fun changed(): Boolean =
@@ -220,6 +288,9 @@ internal class NoteTable private constructor(
 
     companion object {
         const val KEYS = 128
+
+        /** [heldFrom] of a note the pedal doesn't hold. */
+        const val NOT_HELD = Long.MIN_VALUE
         private const val SOURCES = 16 * KEYS
         private const val NONE = -1
         private const val NOTE_ON = 0x90
