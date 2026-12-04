@@ -180,7 +180,7 @@ class PedalHoldTest {
     }
 
     @Test
-    fun `slowed mid-piece to the slowest tempo, no held note outlasts the piano's limit in real time`() {
+    fun `slowed mid-piece to the slowest tempo, no held note outlasts the piano's limit in real time, and nothing is held at the end`() {
         val piece = piece {
             cc(0, 64, 127)
             for (k in 0L until 8L) note(k * 200, 60 + k.toInt(), 50)   // staccato: each held by the pedal
@@ -205,8 +205,12 @@ class PedalHoldTest {
         assertEquals(unlimited.getValue(40), limited.getValue(40))
     }
 
-    /** [piece] played by the engine on a virtual clock, at 100 % for half a second, then at the slowest tempo: each key's real strike and releases. */
-    private fun played(piece: MidiPiece, ceiling: HeldCeiling?): Map<Int, Pair<Long, List<Long>>> {
+    /**
+     * [piece] played by the engine on a virtual clock, at 100 % for half a second, then at the slowest tempo: each key's
+     * (last) real strike and its releases. Every strike is let go by a Note Off of its own before the piece's end
+     * silences the piano: nothing is left for the stop sequence, and the piece plays to its end.
+     */
+    internal fun played(piece: MidiPiece, ceiling: HeldCeiling?): Map<Int, Pair<Long, List<Long>>> {
         var now = 0L
         val link = FakePianoLink { now }
         val engine = PlaybackEngine(link)
@@ -216,20 +220,27 @@ class PedalHoldTest {
             while (true) {
                 val wake = engine.advance(now)
                 if (wake > nanos) break
+                assertTrue("the engine looks ahead: ${wake - now} ns", wake > now)
                 now = wake
             }
             now = nanos
         }
         runUntil(500 * NANOS_PER_MS)
         engine.setTempo(PlaybackLimits.TempoPct.first, now)
-        runUntil(60_000 * NANOS_PER_MS)
+        runUntil(600_000 * NANOS_PER_MS)
+        assertTrue("played to its end", engine.ended)
         val strikes = HashMap<Int, Long>()
+        val struck = HashMap<Int, Int>()
         val releases = HashMap<Int, MutableList<Long>>()
         for (sent in link.sent) {
             val bytes = sent.message.split(' ').map { it.toInt(16) }
-            if (bytes[0] == 0x90) strikes[bytes[1]] = sent.atNanos
+            if (bytes[0] == 0x90) {
+                strikes[bytes[1]] = sent.atNanos
+                struck.merge(bytes[1], 1, Int::plus)
+            }
             if (bytes[0] == 0x80) releases.getOrPut(bytes[1]) { ArrayList() } += sent.atNanos
         }
+        for ((key, count) in struck) assertEquals("key $key: each strike let go before the end", count, releases[key].orEmpty().size)
         return strikes.mapValues { (key, on) -> on to releases[key].orEmpty() }
     }
 
