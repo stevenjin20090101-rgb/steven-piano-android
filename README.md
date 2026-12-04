@@ -28,7 +28,7 @@ keeps silent at the hours you set (see *Quiet times*), on the school tablet it c
 (see *Kiosk*), **Studio**, a tab of its own, composes a piece from an idea you type, or turns a
 piano recording into a piece, on the tablet itself (see *Studio*), and the tablet can play
 the pieces itself with recordings of a real piano when the piano isn't there (see *Piano sound
-on the tablet*). Made by Steven Jin. Version 1.46.
+on the tablet*). Made by Steven Jin. Version 1.48.
 
 ## What it does
 
@@ -99,6 +99,14 @@ on the tablet*). Made by Steven Jin. Version 1.46.
   the system media controls (which show the queue and Repeat).
 - **One piece per Play** (from 1.26): a Play plays one piece. When it ends, the
   next one in Up next loads and waits at its start; press Play for it.
+- **Sort the songs** (1.48): Pieces, Favorites, Disney, a composer's pieces and a
+  search sort by **A–Z** (as before), **Popular** (how popular the song is worldwide,
+  from Deezer's public chart, looked up once per piece, plus this piano's own plays),
+  **Hardest** (speed in the busiest 10 seconds, the most keys held at once, leaps and
+  range, each ranked within the library), **Most keys at once** or **Recently played**.
+  Each row then shows its measure. A play counts once a piece ends or sounds 30 seconds.
+  **Disney** is a chip of its own: a song from a built-in list of Disney composers and
+  songs, or whose Deezer album is on a Disney label.
 - **Artwork and notes**: composers' portraits and two-sentence blurbs, and each
   piece's notes (tap the title on Now playing), from Wikipedia (`en.wikipedia.org`,
   `upload.wikimedia.org`); each piece's album cover from Apple's catalogue
@@ -259,7 +267,12 @@ on the tablet*). Made by Steven Jin. Version 1.46.
 - **Piano settings**: the piano's own settings, from the Piano tab, over the
   same Bluetooth connection (on firmware with its Bluetooth console; older
   firmware just says it doesn't offer them yet). **Sound and touch**: the Soft,
-  Cinematic, Expressive and Snappy presets, *Full power* and *Piano volume*; under
+  Cinematic, Expressive and Snappy presets, *Full power* and *Piano volume*; from 1.48, with piano firmware 2.1.5,
+  **Loudness steps** (Steven: "distinct notes of soft and hard"): how many keys are calibrated, **Find the loudness steps**
+  (the kiosk PIN, then a confirm; in a quiet room, about 12 minutes, the piano strikes every key softly to hard while the
+  tablet listens in that key's own pitch, so a solenoid's click alone never counts, and picks each key's steps at least 4 dB apart, up to 8; stopped partway, nothing changes; at the end it
+  writes them, turns Full power off and saves) and **Steps** (Smooth, or 2 to 8). After it, Full power is off, the stock:
+  switched on, every note strikes at full strength and overrides the steps, and presets and the volume never change it; under
   **Fine tuning** (folded until you open it) the velocity curve, the strike floors
   and ceiling (with a strike test), the key-force readings, timing, release (soft release, only on piano firmware before
   2.1.4, which removed it: from 1.47 its rows hide when the piano doesn't list them) and drive; then *Save to the piano now*. **Lights and screen**: the strip on or off,
@@ -276,7 +289,10 @@ on the tablet*). Made by Steven Jin. Version 1.46.
   long the strip fades to a new colour; also
   the note glow, fade speed and a *Test LED* that lights one key's LED to line the strip up; then
   the piano's own screen. **Pedal**: on, half-pedalling, up and down positions.
-  **Firmware and status**: the piano's firmware version, the power boards, I²C
+  **Firmware and status**: the piano's firmware version, the power boards (from 1.48, with piano firmware 2.1.6: when
+  one board is missing and exactly one unexpected address answers one switch away from it, a tick offers "C6 answers at
+  0x4D, not 0x45"; ticked, behind the kiosk PIN, the piano looks for that board there from then on, kept in that piano
+  alone, through updates and a reset; untick to put it back), I²C
   errors, uptime and the piano's own status report (*Read status*). Most rows
   carry one line saying what they do. The app reads every value when it connects,
   sends a change as you make it and shows what the piano reports back; the piano
@@ -408,7 +424,9 @@ Bradley Cooper") whose own page finds nothing is looked up by its first name; fi
 lookups an artist at most. An artist without a free photograph, or a company, keeps the
 roll cards below. For all this the app talks to **two hosts**: `en.wikipedia.org` (page
 summaries and search) and `upload.wikimedia.org` (the portraits), and, for album covers,
-Apple's two (below); a redirect anywhere else is refused.
+Apple's two (below); a redirect anywhere else is refused. From 1.48 the song sort's
+popularity asks `api.deezer.com` too (a piece's title and artist, once each; its album's
+label for the Disney section), only while Fetch artwork automatically is on.
 (The only other network use is the app's own updates and the piano's firmware
 releases, below, Studio's models when you download them, *Studio*, and Steven's library, *Steven's library*.) What it sends is a page title or a search made from the library's own
 composer names and piece titles ("Claude Debussy", "Clair de lune Claude Debussy"),
@@ -502,7 +520,7 @@ One-time setup, with a computer and a USB cable:
    the device. Accounts can be added afterwards. A tablet already in use needs no reset:
    removing every account is enough (see *Kiosk*).
 2. Turn on USB debugging (see *Sideload*), connect the tablet and install the release:
-   `adb install ../apk/steven-piano-1.46.apk`.
+   `adb install ../apk/steven-piano-1.48.apk`.
 3. Make the app the device owner:
 
    ```bash
@@ -1187,6 +1205,13 @@ off · 0.0 W"), in amber if its relay seems stuck on after a cut (the supply sti
 idle, at least 2 W) or three switch-offs didn't take; while the 24 V is off its power boards show unpowered, "0 of 7
 answering · 24 V off", which is normal, not a fault. The web panel's Settings › System shows the same. Without a plug
 paired, nothing of this happens.
+
+**Nothing plays unless the plug can cut the 24 V** (1.47; Steven: the plug is the only fail-safe). While its relay may be
+stuck on (two readings at least 6 s after a cut both still drawing), or it has neither advertised nor answered the tablet
+for 2.5 minutes, nothing switches the 24 V on: Play, Keys, Turn the piano on, the web panel and the rest are refused, and
+the card says why ("Nothing plays: the power plug may be stuck on…" or "…isn't answering…"). It clears by itself once the
+plug reads off and drawing nothing, or answers again. During a piece, 20 seconds without a reading from it stop the piece
+and cut the 24 V ("The power plug stopped answering — 24 V cut").
 
 **Power use** (1.36, Piano › Power use, under Power plug): the watts the piano's 24 V supply draws now (from the plug's
 adverts; "—" when none came for 10 seconds), the last 10 minutes as a line, today's and the all-time peak with their

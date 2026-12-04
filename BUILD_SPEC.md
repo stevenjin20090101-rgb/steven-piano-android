@@ -291,11 +291,60 @@ piano's dump lists it (an older piano can still turn soft release off), a sectio
 # v1.47: nothing plays unless the power plug can cut the 24 V
 
 Steven (2026-11-18): "nothing plays if the plug is not responding, as that's the only fail-safe". `RailKeeper.plugUnsafe()`:
-`STUCK` while `welded`, `SILENT` after `PLUG_SILENT_MS` (30 s) without an advert (`RailPlug.silentFor`, from `PlugAdverts`;
-the keeper's own first 30 s are grace). While either holds every want is refused, like the cool-down (`RailMessage.PlugRefused`),
+`STUCK` while `welded`, `SILENT` after `PLUG_SILENT_MS` (2.5 min) with neither an advert (`RailPlug.silentFor`, from `PlugAdverts`) nor
+an answer to a status, ARM or CUT (`answeredAt`: with the rail off its adverts are scanned at low power, but the idle watch asks
+it once a minute); the keeper's own first 2.5 min are grace. While either holds every want is refused, like the cool-down (`RailMessage.PlugRefused`),
 so nothing ARMs and the notes stay held; `SafetyRunner.admit` refuses Play with `PowerCopy.unsafe` on the card for a moment
 (`SafetyState.plug`), and the panel's refusal says it too. With the rail up, `SILENT_CUT_MS` (20 s) without a reading stops what
 plays and CUTs (`RailMessage.PlugSilent`; no coil fault, so no cool-down). No plug paired: as before. The stuck-relay verdict
 now needs two readings the plug sent at least `WELD_SETTLE_MS` (6 s) after the CUT and `WELD_APART_MS` apart, both above
 `weldedAbove()` (its meter trails the switch, so the old 3 s look could read the draw from before the CUT); an off advert
 reading at or under it well after the CUT clears it.
+
+## The release: 1.47 (versionCode 58)
+
+Nothing plays unless the power plug can cut the 24 V: if its relay may be stuck on, or it stops answering, Play and the other ways of switching the 24 V on are refused, with the reason on the screen, and a piece stops if the plug goes quiet while it plays. The stuck-relay check now waits for fresh readings, so a slow plug reading no longer raises a false alarm. Soft release's settings are hidden on piano firmware 2.1.4 and later, which removed it.
+
+# v1.48 — M82: the song sort and the Disney section
+
+Room schema 8 (`MIGRATION_7_8`, `SchemaV8`, `8.json`, `SchemaV8Test`): nine columns on `pieces` for the measures
+(`data/sort/PieceStats.kt`, at import and a file replacement; older pieces by `StatsBackfill`, never while a piece plays or
+loads), the world rank and the Disney label (`data/sort/WorldRanks.kt`, `net/Deezer.kt`, two requests a second at most, only
+while online and Fetch artwork automatically is on; a classical piece must match its catalogue number, its number in a set and
+its movement, up to 3 searches). `PieceOrder` holds the five orders, saved as `pieceSort`; Hardest's percentile ranks are taken
+across the library when listing. `Plays`: a play counts when `Played.ended` or `soundedMs` ≥ 30 s; `lastPlayedAt` as before.
+`DisneySongs` matches `assets/disney_songs.json`; `DisneyLabel` an album label containing "disney". Deezer gives 100000 to
+little-known tracks; those tie, and sort by plays.
+
+# v1.48 — M83: the loudness steps calibration (firmware 2.1.5)
+
+`velsteps` is in the table (Sound and touch, Smooth · 2..8). `piano/LoudnessSteps.kt` speaks `steptable` and `calstrike` word for
+word; `audio/StepsCalibration.kt` runs it (`StepsTake` measures each strike's peak, `StepPicker` fits each key monotonically and
+picks steps ≥ 4 dB apart, 2..8, from the floor, ≥ 10 dB over the room, to where it stops rising); `StepsWiring.kt` wires it, the
+card is `ui/components/StepsCard.kt`, the words `ui/StepsCopy.kt`. Rows are written only at the end (uncalibrated keys get
+`steptable N clear`), then `velsteps N` (the longest row), `fullpower 0`, `save`, each answered first; any stop writes nothing.
+The rail wants `RailKeeper.STEPS`, watched as a piece is (`pieceNow`), each `calstrike` counted in `HeldKeys.struckOutside`.
+Once `fullpower 0` is confirmed the repository records Full Power as chosen off, so presets (Snappy) are followed by `fullpower 0`
+and `save`. The emulated piano speaks 2.1.5 with a synthetic ear (`EmulatedStrikes`). Unknown until the real piano: the
+too-loud-room threshold (−40 dBFS), whether a solenoid's click clears the room, the undamped top keys' floors.
+
+**M83b** (the firmware chat's advice): each strike is measured in its key's bands only (`audio/KeyBands.kt`: the fundamental and
+harmonics 2–4, ±1 semitone, as the school piano is out of tune), 20–100 ms after the reply, capped at twice the window's last
+40 ms, so a click alone reads as the room. Undamped keys (F6 up) wait, before the next level, until their band is within 3 dB of
+the room's or 20 dB under the last strike, 2 s at most. The room is measured per key in the same bands: a key that never clears
+it by 10 dB is "the room was too loud for …"; −40 dBFS broadband stays as the outer stop. About 12.6 minutes on the emulator.
+
+# v1.48 — M85: a power board at another address on this piano (firmware 2.1.6)
+
+The new piano's C6 board has a dead A3 switch and answers at 0x4D (Steven chose a firmware setting over a solder bridge).
+Firmware 2.1.6: `boardaddr <b> <hex>|default` (trusted, coils verified off, saved in that controller's NVS, kept through OTA
+and a factory reset), `!boardaddrproto=1`, `!strays` (addresses that answer and are no board, the pedal node or All Call),
+`boardaddr=` the dump's last row. `piano/BoardAddress.kt` holds the rules: `suggest` offers a board only with exactly one
+missing, exactly one stray the piano would take (`usable`), none already a board's, and at most one bit from the board's own
+address (one stuck switch; zero bits: the switch mended, offered back with `default`). `ui/screens/piano/BoardAddressRows.kt`
+draws the ticks under the power boards; `PianoSettingsRepository.converse` carries the `boardaddr` lines (`BoardAddress.ours`).
+The emulated piano speaks 2.1.6; `adb shell setprop debug.stevenpiano.stuckboard 5:4d` makes a stuck C6.
+
+## The release: 1.48 (versionCode 59)
+
+Sort the song list by Popular, Hardest, Most keys at once or Recently played, with a Disney section. Find the loudness steps: a 12-minute listening calibration that gives each key clearly different soft-to-loud steps (needs piano firmware 2.1.5). A power board whose address switch is stuck can be ticked to work at its other address, on that piano only (needs firmware 2.1.6).
