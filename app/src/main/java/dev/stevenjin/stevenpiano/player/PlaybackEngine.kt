@@ -28,8 +28,9 @@ import dev.stevenjin.stevenpiano.midi.NoteRouter
  * silence lets go of both. A pedal change the router holds back (it paces the pedal) is due by
  * the time [advance] returns, also with nothing playing (v1.11 — M29: a keyboard's pedal moves while
  * the piece is stopped, and its last value must not be stranded). Live keys go out through the sink's
- * live lane ([MidiSink.sendLive]), ahead of a piece's backlog. Not thread-safe: one thread (the
- * scheduler's) owns it.
+ * live lane ([MidiSink.sendLive]), ahead of a piece's backlog. M84: a note the pedal holds by the keys ([HeldCeiling], given
+ * with the piece at [load]) is let go at its real strike + the piano's limit at the latest, whatever the tempo since; the
+ * piece's own Note Off then releases nothing. Not thread-safe: one thread (the scheduler's) owns it.
  */
 class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRouter()) {
     var status: PlaybackStatus = PlaybackStatus.Stopped
@@ -58,6 +59,16 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
     private var cursor = 0
     private val batch = MidiBatch()
 
+    /** M84: the piece's notes the pedal holds, and their real-time limit; none for most pieces. */
+    private var ceiling: HeldCeiling? = null
+
+    /** M84: per file source (channel × 128 + note), when the pedal's note it sounds must be let go, in this clock's nanoseconds. */
+    private val letGoAt = LongArray(FILE_SOURCES) { NOT_HELD }
+
+    /** The sources [letGoAt] times now, [holding] of them. */
+    private val held = IntArray(FILE_SOURCES)
+    private var holding = 0
+
     /** How late this run's events went out (v1.7 — M23): the player writes each run's figures to the link's trail. */
     val timing = PlaybackTiming()
 
@@ -69,10 +80,12 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
         if (status == PlaybackStatus.Playing) anchorSongMicros + (nowNanos - anchorNanos) * tempoPct / NANOS_PER_MICRO_PCT
         else anchorSongMicros
 
-    /** Makes [midi] current, stopped at its start. */
-    fun load(midi: MidiPiece, nowNanos: Long) {
+    /** Makes [midi] current, stopped at its start; [ceiling] (M84), the real-time limit of the notes its pedal holds. */
+    fun load(midi: MidiPiece, nowNanos: Long, ceiling: HeldCeiling? = null) {
         if (status != PlaybackStatus.Stopped) silence()
         timing.close()
+        forgetHeld()
+        this.ceiling = ceiling
         piece = midi
         status = PlaybackStatus.Stopped
         anchorSongMicros = 0L
@@ -85,6 +98,8 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
     fun eject() {
         if (status != PlaybackStatus.Stopped) silence()
         timing.close()
+        forgetHeld()
+        ceiling = null
         piece = null
         status = PlaybackStatus.Stopped
         anchorSongMicros = 0L
@@ -258,18 +273,21 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
         val nowMicros = nowNanos / 1000
         batch.clear()
         router.flushPedal(nowMicros, batch)   // a pedal change the router held back, if its turn has come
+        //letGoHeld(nowNanos, nowMicros)   // M84: the pedal's notes at their real limit, before anything strikes again
         val first = cursor
         while (cursor < events.size && events.atMicros(cursor) <= position) {
             router.route(events.status(cursor), events.data1(cursor), events.data2(cursor), nowMicros, batch)
+            watchHeld(cursor, nowNanos)
             cursor++
         }
         // The batch's first event was due earliest: how late it goes is how late the batch is (in real time).
         if (cursor > first) timing.record(cursor - first, (position - events.atMicros(first)) * 100 / tempoPct, events.atMicros(first))
         if (cursor < events.size) {
             send(dropPending = false)
-            return minOf(wakeTimeFor(events.atMicros(cursor)), pedalWakeTime())
+            return minOf(wakeTimeFor(events.atMicros(cursor)), pedalWakeTime(), heldWakeTime())
         }
         router.silence(batch)   // the end: last releases, then the stop sequence
+        forgetHeld()
         send(dropPending = false)
         timing.close()
         anchorSongMicros = midi.durationMicros
@@ -295,7 +313,64 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
     private fun silence() {
         batch.clear()
         router.silence(batch)
+        forgetHeld()
         send(dropPending = true)
+    }
+
+    /**
+     * M84: event [index], just routed at [nowNanos]: a strike of a note the pedal holds times its source's limit from
+     * now; any other strike or release of that source ends the limit (the router let go of what it sounded).
+     */
+    private fun watchHeld(index: Int, nowNanos: Long) {
+        val limit = ceiling ?: return
+        val events = piece?.events ?: return
+        val command = events.command(index)
+        if (command != NOTE_ON && command != NOTE_OFF) return
+        val source = events.channel(index) * KEYS + events.data1(index)
+        val strike = command == NOTE_ON && events.data2(index) > 0
+        if (strike && limit.marks(index)) {
+            if (letGoAt[source] == NOT_HELD) held[holding++] = source
+            letGoAt[source] = if (nowNanos > Long.MAX_VALUE - limit.nanos) Long.MAX_VALUE else nowNanos + limit.nanos
+        } else if (letGoAt[source] != NOT_HELD) {
+            dropHeld(source)
+        }
+    }
+
+    /** M84: every note the pedal holds whose limit has come is let go now, through the router as a Note Off of its source. */
+    private fun letGoHeld(nowNanos: Long, nowMicros: Long) {
+        var h = 0
+        while (h < holding) {
+            val source = held[h]
+            if (letGoAt[source] <= nowNanos) {
+                router.route(NOTE_OFF or (source / KEYS), source % KEYS, 0, nowMicros, batch)
+                dropHeld(source)   // the last of the list takes its place: look at it next
+            } else {
+                h++
+            }
+        }
+    }
+
+    private fun dropHeld(source: Int) {
+        letGoAt[source] = NOT_HELD
+        for (h in 0 until holding) {
+            if (held[h] == source) {
+                held[h] = held[--holding]
+                return
+            }
+        }
+    }
+
+    /** M84: when the next held note's limit comes ([Long.MAX_VALUE]: none). */
+    private fun heldWakeTime(): Long {
+        var soonest = Long.MAX_VALUE
+        for (h in 0 until holding) soonest = minOf(soonest, letGoAt[held[h]])
+        return soonest
+    }
+
+    /** M84: the router forgot every key (a silence, or the end): no limit is left to keep. */
+    private fun forgetHeld() {
+        for (h in 0 until holding) letGoAt[held[h]] = NOT_HELD
+        holding = 0
     }
 
     /** Re-sends the last value before the cursor of each pedal the instrument takes (Steven Piano: CC64), if any. */
@@ -319,6 +394,11 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
 
     internal companion object {
         const val NANOS_PER_MICRO_PCT = 100_000L   // 1000 ns per µs, times 100 %
+        private const val KEYS = 128
+        private const val FILE_SOURCES = 16 * KEYS
+        private const val NOTE_ON = 0x90
+        private const val NOTE_OFF = 0x80
+        private const val NOT_HELD = Long.MIN_VALUE
 
         /**
          * When an event at [songMicros] is due on the clock: rounded up, so it is due by then. A time

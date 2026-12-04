@@ -711,7 +711,7 @@ class Player(
             val played = worked.played
             loaded(if (facts.freeRepeats) Long.MAX_VALUE else Performance.restrikeMs(shaping, facts) * MICROS_PER_MS)
             scheduler.submit { now ->
-                engine.load(played, now)
+                engine.load(played.piece, now, played.ceiling)   // M84: the pedal's notes let go in real time at the piano's limit
                 loadedId = id
                 engine.setTempo(tempo, now)
                 if (start) engine.play(now, preRoll)
@@ -737,8 +737,8 @@ class Player(
 
     /**
      * What [midi] sounds as [settings] and [facts] shape it ([Performance]; its notes, which the roll and the score draw,
-     * stay the file's), starting at [tempoPct] through the router's [velocityPct]; the file as it is if shaping fails: a
-     * way of playing must never stop a piece from playing.
+     * stay the file's), starting at [tempoPct] through the router's [velocityPct], with the real-time limit of the notes
+     * its pedal holds (M84); the file as it is if shaping fails: a way of playing must never stop a piece from playing.
      */
     private fun performed(
         midi: MidiPiece,
@@ -748,18 +748,18 @@ class Player(
         tempoPct: Int,
         velocityPct: Int,
         checkpoint: () -> Unit,
-    ): MidiPiece = try {
-        Performance.shape(midi, hands.takeIf { it.size == midi.notes.size }, settings, facts, checkpoint, tempoPct, velocityPct)
+    ): Performed = try {
+        Performance.perform(midi, hands.takeIf { it.size == midi.notes.size }, settings, facts, checkpoint, tempoPct, velocityPct)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        midi
+        Performed(midi)
     } catch (e: OutOfMemoryError) {
-        midi
+        Performed(midi)
     }
 
     /** What a piece's load works out off the main thread: the hands, the fingering, the chords, and what it sounds. */
-    private class Worked(val hands: ByteArray, val fingers: ByteArray, val chords: ChordTrack, val played: MidiPiece)
+    private class Worked(val hands: ByteArray, val fingers: ByteArray, val chords: ChordTrack, val played: Performed)
 
     /** The suggested fingering on the keys played at [transpose] and [fold]; none without hands or if it fails. */
     private fun fingersOf(notes: NoteList, hands: ByteArray, transpose: Int, fold: Boolean, checkpoint: () -> Unit): ByteArray {

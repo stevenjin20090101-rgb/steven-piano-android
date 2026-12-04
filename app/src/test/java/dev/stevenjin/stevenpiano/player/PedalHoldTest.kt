@@ -9,10 +9,12 @@
 
 package dev.stevenjin.stevenpiano.player
 
+import dev.stevenjin.stevenpiano.ble.FakePianoLink
 import dev.stevenjin.stevenpiano.midi.MidiBatch
 import dev.stevenjin.stevenpiano.midi.MidiPiece
 import dev.stevenjin.stevenpiano.midi.NoteRouter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -177,6 +179,60 @@ class PedalHoldTest {
         for ((was, now) in pairs(plain.sounded(), held.sounded())) if (now.off > was.off) assertTrue("$now", now.off - now.on <= 1_900 * MS)
     }
 
+    @Test
+    fun `slowed mid-piece to the slowest tempo, no held note outlasts the piano's limit in real time`() {
+        val piece = piece {
+            cc(0, 64, 127)
+            for (k in 0L until 8L) note(k * 200, 60 + k.toInt(), 50)   // staccato: each held by the pedal
+            note(0, 40, 3_000)   // the music's own long note, let go as the pedal lifts: never the pedal's
+            cc(3_000, 64, 0)
+            note(3_500, 72, 100)
+        }
+        val performed = Performance.perform(piece, null, RepeatsOnly, noPedal(2_000))
+        val ceiling = requireNotNull(performed.ceiling) { "the pedal holds notes: a limit" }
+        assertEquals(1_900 * NANOS_PER_MS, ceiling.nanos)
+        assertNull("nothing held: no limit", Performance.perform(piece, null, RepeatsOnly, PianoFacts()).ceiling)
+        val limited = played(performed.piece, ceiling)
+        for (k in 0 until 8) {
+            val (on, offs) = limited.getValue(60 + k)
+            assertEquals("one release, the piece's own Note Off then releasing nothing", 1, offs.size)
+            assertTrue("key ${60 + k}: ${(offs[0] - on) / NANOS_PER_MS} ms in real time", offs[0] - on <= 1_900 * NANOS_PER_MS)
+        }
+        // Without the limit, the slowed piece would have held some past it, up to the watchdog.
+        val unlimited = played(performed.piece, null)
+        assertTrue((60 until 68).any { key -> unlimited.getValue(key).let { (on, offs) -> offs[0] - on > 2_000 * NANOS_PER_MS } })
+        // The music's own long note is not the pedal's: it ends where the slowed piece ends it.
+        assertEquals(unlimited.getValue(40), limited.getValue(40))
+    }
+
+    /** [piece] played by the engine on a virtual clock, at 100 % for half a second, then at the slowest tempo: each key's real strike and releases. */
+    private fun played(piece: MidiPiece, ceiling: HeldCeiling?): Map<Int, Pair<Long, List<Long>>> {
+        var now = 0L
+        val link = FakePianoLink { now }
+        val engine = PlaybackEngine(link)
+        engine.load(piece, now, ceiling)
+        engine.play(now)
+        fun runUntil(nanos: Long) {
+            while (true) {
+                val wake = engine.advance(now)
+                if (wake > nanos) break
+                now = wake
+            }
+            now = nanos
+        }
+        runUntil(500 * NANOS_PER_MS)
+        engine.setTempo(PlaybackLimits.TempoPct.first, now)
+        runUntil(60_000 * NANOS_PER_MS)
+        val strikes = HashMap<Int, Long>()
+        val releases = HashMap<Int, MutableList<Long>>()
+        for (sent in link.sent) {
+            val bytes = sent.message.split(' ').map { it.toInt(16) }
+            if (bytes[0] == 0x90) strikes[bytes[1]] = sent.atNanos
+            if (bytes[0] == 0x80) releases.getOrPut(bytes[1]) { ArrayList() } += sent.atNanos
+        }
+        return strikes.mapValues { (key, on) -> on to releases[key].orEmpty() }
+    }
+
     /** [piece] through Steven Piano's router at its own times: the keys held after each moment, the strikes sent, the keys held at the end. */
     private fun route(piece: MidiPiece): Triple<java.util.TreeMap<Long, Int>, Int, Int> {
         val router = NoteRouter().apply { restrikeMicros = 110 * MS }
@@ -193,3 +249,5 @@ class PedalHoldTest {
         return Triple(keys, strikes, java.lang.Long.bitCount(router.activeLow) + java.lang.Long.bitCount(router.activeHigh))
     }
 }
+
+private const val NANOS_PER_MS = 1_000_000L

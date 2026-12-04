@@ -129,8 +129,22 @@ object Performance {
         checkpoint: () -> Unit = {},
         tempoPct: Int = 100,
         velocityPct: Int = 100,
-    ): MidiPiece {
-        val notes = NoteTable.read(piece.events) ?: return piece
+    ): MidiPiece = perform(piece, hands, settings, facts, checkpoint, tempoPct, velocityPct).piece
+
+    /**
+     * [shape]'s piece, and (M84) the notes the pedal holds, which the engine lets go at their real strike + the piano's
+     * `hold` less [PedalHold.MARGIN_MS] whatever the tempo then ([HeldCeiling]); none when the pedal holds nothing.
+     */
+    fun perform(
+        piece: MidiPiece,
+        hands: ByteArray?,
+        settings: PerformanceSettings,
+        facts: PianoFacts,
+        checkpoint: () -> Unit = {},
+        tempoPct: Int = 100,
+        velocityPct: Int = 100,
+    ): Performed {
+        val notes = NoteTable.read(piece.events) ?: return Performed(piece)
         val restrike = restrikeMs(settings, facts) * MICROS_PER_MS
         val gap = Repeats.releaseGapMicros(restrike)
         checkpoint()
@@ -149,10 +163,29 @@ object Performance {
         }
         melody?.settle(notes)
         checkpoint()
-        return if (notes.changed()) piece.withEvents(notes.events()) else piece
+        if (!notes.changed()) return Performed(piece)
+        val (events, marks) = notes.written()
+        val hold = facts.holdMs
+        val ceiling = if (marks != null && hold != null) HeldCeiling(marks, (hold - PedalHold.MARGIN_MS) * NANOS_PER_MS) else null
+        return Performed(piece.withEvents(events), ceiling)
     }
 
     private const val MICROS_PER_MS = 1_000L
+    private const val NANOS_PER_MS = 1_000_000L
+}
+
+/** A piece as [Performance] shapes it to be played (M84): its [piece], and the [ceiling] of the notes the pedal holds, or none. */
+class Performed(val piece: MidiPiece, val ceiling: HeldCeiling? = null)
+
+/**
+ * The real-time limit of the notes the pedal holds by the keys (M84; [PedalHold]): the [PlaybackEngine] lets each go
+ * [nanos] after its real strike at the latest (the piano's `hold` less [PedalHold.MARGIN_MS]), so however far the
+ * tempo is slowed while it plays, the piano's hold watchdog never has to cut one. [marks]: one per event of the piece
+ * played, true for the Note On of a note the pedal holds; nothing else is touched.
+ */
+class HeldCeiling(private val marks: BooleanArray, val nanos: Long) {
+    /** Whether event [index] strikes a note the pedal holds. */
+    fun marks(index: Int): Boolean = index in marks.indices && marks[index]
 }
 
 /**
@@ -182,6 +215,12 @@ internal class NoteTable private constructor(
 
     /** How long the pedal may hold a note from its strike ([PedalHold.capMicros]); [Long.MAX_VALUE] while it holds none. */
     var holdCapMicros = Long.MAX_VALUE
+
+    /**
+     * The notes the pedal holds past the music's end, or that stand for one it does ([Repeats]): the ones the engine lets
+     * go at their real strike + the piano's limit, whatever the tempo ([HeldCeiling]).
+     */
+    val pedalled = BooleanArray(size)
 
     /** When the piece's last event sounds: no note ends past it, so the piece lasts as long as it did. */
     val lastMicros: Long = source.lastMicros
@@ -235,16 +274,22 @@ internal class NoteTable private constructor(
      * again, or never ended, gets a Note Off of its own; a Note Off that ended nothing goes. Should every note now end
      * before the piece's last event, a Note Off of a key nothing holds then marks the end, so the piece lasts as long.
      */
-    fun events(): EventList {
+    fun events(): EventList = written().first
+
+    /** [events], and one mark per event: true for the Note On of a note [pedalled]; null when none is. */
+    fun written(): Pair<EventList, BooleanArray?> {
         val capacity = source.size + size + 1
         val times = LongArray(capacity)
         val words = IntArray(capacity)
         val order = LongArray(capacity)
+        val marked = pedalled.any { it }
+        val strikes = if (marked) BooleanArray(capacity) else null
         var count = 0
-        fun emit(at: Long, rank: Int, word: Int) {
+        fun emit(at: Long, rank: Int, word: Int, pedal: Boolean = false) {
             times[count] = at
             words[count] = word
             order[count] = (at shl TIME_SHIFT) or (rank.toLong() shl RANK_SHIFT) or count.toLong()
+            if (pedal) strikes!![count] = true
             count++
         }
         fun release(note: Int) {
@@ -258,7 +303,7 @@ internal class NoteTable private constructor(
             when (status and 0xF0) {
                 NOTE_ON -> {
                     if (open[held] != NONE) release(open[held])
-                    if (kept[note]) emit(onset[note], RANK_ON, MidiBatch.pack(status, key[note], velocity[note]))
+                    if (kept[note]) emit(onset[note], RANK_ON, MidiBatch.pack(status, key[note], velocity[note]), marked && pedalled[note])
                     open[held] = note++
                 }
                 NOTE_OFF -> if (open[held] != NONE) {
@@ -275,12 +320,14 @@ internal class NoteTable private constructor(
         order.sort(0, count)
         val micros = LongArray(count)
         val packed = IntArray(count)
+        val marks = if (strikes != null) BooleanArray(count) else null
         for (k in 0 until count) {
             val i = (order[k] and INDEX_MASK).toInt()
             micros[k] = times[i]
             packed[k] = words[i]
+            if (marks != null) marks[k] = strikes!![i]
         }
-        return EventList(micros, packed, count)
+        return EventList(micros, packed, count) to marks
     }
 
     /** [notes] key by key: key k's from [starts] k until [starts] k + 1. */
