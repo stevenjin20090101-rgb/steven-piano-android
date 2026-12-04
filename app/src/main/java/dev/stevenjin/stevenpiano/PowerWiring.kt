@@ -321,6 +321,7 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
         followOnHours()   // v1.39 — M76
         followCooling()   // v1.40 — M78
         followPieceStarts()
+        appScope.launch { graph.strikeLagMs.collect { lagNow = it } }   // M87: before anything plays
         RailHold(
             appScope,
             player = combine(graph.player.state, graph.pianoLink.kind) { s, kind ->
@@ -569,7 +570,11 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
      * (firmware 2.1.7): each note counted until the lag in force when it was sent past its note-off ([AppGraph.strikeLagMs]:
      * Notes on time defers a note 0..L, never earlier), the latest its coil may be on.
      */
-    val heldKeys: HeldKeys by lazy { HeldKeys(lagMs = { graph.strikeLagMs.value }, now = SystemClock::elapsedRealtime) }
+    val heldKeys: HeldKeys by lazy { HeldKeys(lagMs = { lagNow }, now = SystemClock::elapsedRealtime) }
+
+    /** M87: the lag in force as [startRail] follows it, for [heldKeys] on the player's scheduler thread. */
+    @Volatile
+    private var lagNow = 0L
 
     /** M87: [heldKeys] as the watches weigh them: the piano's longest hold, and its pedal only where it has one (`pedalon=1`). */
     private val watchedKeys: WatchedKeys by lazy { WatchedKeys(heldKeys, ::pianoLongestHold) { pianoValue(PIANO_PEDAL)?.trim() == "1" } }
@@ -623,10 +628,10 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
     private companion object {
         /** The piano's longest hold, ms, and the least it takes (v1.30 — M67: the power watch). */
         const val PIANO_HOLD = "hold"
+        const val PIANO_HOLD_LEAST_MS = 50L
 
         /** M87: the piano's sustain pedal switch (`pedalon`): its motor draws only where it is 1. */
         const val PIANO_PEDAL = "pedalon"
-        const val PIANO_HOLD_LEAST_MS = 50L
 
         // v1.26 — M60: the rail.
         const val BOARDS_FACT = "boards"
