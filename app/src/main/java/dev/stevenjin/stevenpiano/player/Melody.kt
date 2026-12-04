@@ -84,8 +84,17 @@ internal object Melody {
      * none; [floor] the quietest note; [velocityPct] the router's Velocity. Null when nothing was shaped (no melody, no
      * background, or a piano that plays one band at most).
      */
-    fun shape(t: NoteTable, piece: MidiPiece, hands: ByteArray?, loudness: Loudness, floor: Int, velocityPct: Int): Landing? {
-        val sung = byTrack(t, piece) ?: Expression.melody(t, hands)
+    fun shape(t: NoteTable, piece: MidiPiece, hands: ByteArray?, loudness: Loudness, floor: Int, velocityPct: Int): Landing? =
+        shape(t, sung(t, piece, hands), loudness, floor, velocityPct)
+
+    /**
+     * The melody of [t] (true) and the background (false): the notes of the tracks named for it, else the top of each
+     * onset cluster as [Expression]'s roles have it. M88: [Legato] holds the same notes on.
+     */
+    fun sung(t: NoteTable, piece: MidiPiece, hands: ByteArray?): BooleanArray = byTrack(t, piece) ?: Expression.melody(t, hands)
+
+    /** [shape] with the melody [sung] already found. */
+    fun shape(t: NoteTable, sung: BooleanArray, loudness: Loudness, floor: Int, velocityPct: Int): Landing? {
         var melody = 0
         var background = 0
         for (i in 0 until t.size) {

@@ -35,7 +35,7 @@ import kotlin.math.sqrt
  * - **Repeated chords**: of identical chords in a row, the second (the fourth …) × 0.96, then back.
  * - **The file's own dynamics**: the factors' full effect on a flat file (velocities' standard deviation under 6), 30 %
  *   of it from 20 up, in proportion between.
- * - **Timing, never accumulating**: a cluster's melody note starts 8 ms before the cluster's time, the others stay; a
+ * - **Timing, never accumulating** (M88: only on a typed-in file, [StepEntry]; a played one keeps its own): a cluster's melody note starts 8 ms before the cluster's time, the others stay; a
  *   cluster of three or more notes within 10 ms rolls from the bottom over 12 ms, its top note on the beat (the roll
  *   takes the lead's place); the first note of a phrase after a rest starts 15 ms late (at most half its length) and ends
  *   where it ended; the last note of a phrase holds up to 20 % longer, never past its key's next onset less the release
@@ -76,8 +76,11 @@ internal object Expression {
     const val HOLD = 0.2
     const val MAX_SHIFT_MICROS = 25_000L
 
-    /** Shapes [t] in place at [level]; [hands] one per note, or none; [releaseGapMicros] is what a key must be up before it strikes again. */
-    fun shape(t: NoteTable, hands: ByteArray?, piece: MidiPiece, level: ExpressionLevel, releaseGapMicros: Long) {
+    /**
+     * Shapes [t] in place at [level]; [hands] one per note, or none; [releaseGapMicros] is what a key must be up before it
+     * strikes again. [timing] false (M88: a played file, [StepEntry]): the loudness alone, every onset and end as it was.
+     */
+    fun shape(t: NoteTable, hands: ByteArray?, piece: MidiPiece, level: ExpressionLevel, releaseGapMicros: Long, timing: Boolean = true) {
         if (level == ExpressionLevel.OFF) return
         val full = level == ExpressionLevel.FULL
         val scale = if (full) 2.0 else 1.0
@@ -162,6 +165,7 @@ internal object Expression {
         // Velocities, as much of the effect as the file's own dynamics leave room for.
         val weight = weight(deviation(t, order))
         for (i in order) t.velocity[i] = (t.velocity[i] * (1 + weight * (factor[i] - 1))).roundToInt().coerceIn(1, 127)
+        if (!timing) return   // M88: a performance keeps the person's timing
 
         // Timing: each note's shift from the file's onset, never carried on to the next.
         val shift = LongArray(t.size)

@@ -9,10 +9,7 @@
 
 package dev.stevenjin.stevenpiano.player
 
-import dev.stevenjin.stevenpiano.ble.FakePianoLink
-import dev.stevenjin.stevenpiano.midi.MidiBatch
 import dev.stevenjin.stevenpiano.midi.MidiPiece
-import dev.stevenjin.stevenpiano.midi.NoteRouter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -163,8 +160,8 @@ class PedalHoldTest {
         val settings = PerformanceSettings()
         val held = Performance.shape(piece, null, settings, facts)
         val plain = Performance.shape(piece, null, settings, facts.copy(pedalOn = true))
-        val (heldKeys, heldStrikes, heldEnd) = route(held)
-        val (plainKeys, plainStrikes, plainEnd) = route(plain)
+        val (heldKeys, heldStrikes, heldEnd) = routed(held)
+        val (plainKeys, plainStrikes, plainEnd) = routed(plain)
         assertEquals("every strike still goes: none thinned by a key still held", plainStrikes, heldStrikes)
         assertEquals("nothing held at the end", 0, heldEnd)
         assertEquals(0, plainEnd)
@@ -192,73 +189,16 @@ class PedalHoldTest {
         val ceiling = requireNotNull(performed.ceiling) { "the pedal holds notes: a limit" }
         assertEquals(1_900 * NANOS_PER_MS, ceiling.nanos)
         assertNull("nothing held: no limit", Performance.perform(piece, null, RepeatsOnly, PianoFacts()).ceiling)
-        val limited = played(performed.piece, ceiling)
+        val limited = heardSlowed(performed.piece, ceiling)
         for (k in 0 until 8) {
-            val (on, offs) = limited.getValue(60 + k)
-            assertEquals("one release, the piece's own Note Off then releasing nothing", 1, offs.size)
-            assertTrue("key ${60 + k}: ${(offs[0] - on) / NANOS_PER_MS} ms in real time", offs[0] - on <= 1_900 * NANOS_PER_MS)
+            val heard = limited.single { it.key == 60 + k }   // one release, the piece's own Note Off then releasing nothing
+            assertTrue("$heard: ${heard.realMs} ms in real time", heard.offNanos - heard.onNanos <= 1_900 * NANOS_PER_MS)
         }
         // Without the limit, the slowed piece would have held some past it, up to the watchdog.
-        val unlimited = played(performed.piece, null)
-        assertTrue((60 until 68).any { key -> unlimited.getValue(key).let { (on, offs) -> offs[0] - on > 2_000 * NANOS_PER_MS } })
+        val unlimited = heardSlowed(performed.piece, null)
+        assertTrue(unlimited.any { it.key in 60 until 68 && it.offNanos - it.onNanos > 2_000 * NANOS_PER_MS })
         // The music's own long note is not the pedal's: it ends where the slowed piece ends it.
-        assertEquals(unlimited.getValue(40), limited.getValue(40))
-    }
-
-    /**
-     * [piece] played by the engine on a virtual clock, at 100 % for half a second, then at the slowest tempo: each key's
-     * (last) real strike and its releases. Every strike is let go by a Note Off of its own before the piece's end
-     * silences the piano: nothing is left for the stop sequence, and the piece plays to its end.
-     */
-    internal fun played(piece: MidiPiece, ceiling: HeldCeiling?): Map<Int, Pair<Long, List<Long>>> {
-        var now = 0L
-        val link = FakePianoLink { now }
-        val engine = PlaybackEngine(link)
-        engine.load(piece, now, ceiling)
-        engine.play(now)
-        fun runUntil(nanos: Long) {
-            while (true) {
-                val wake = engine.advance(now)
-                if (wake > nanos) break
-                assertTrue("the engine looks ahead: ${wake - now} ns", wake > now)
-                now = wake
-            }
-            now = nanos
-        }
-        runUntil(500 * NANOS_PER_MS)
-        engine.setTempo(PlaybackLimits.TempoPct.first, now)
-        runUntil(600_000 * NANOS_PER_MS)
-        assertTrue("played to its end", engine.ended)
-        val strikes = HashMap<Int, Long>()
-        val struck = HashMap<Int, Int>()
-        val releases = HashMap<Int, MutableList<Long>>()
-        for (sent in link.sent) {
-            val bytes = sent.message.split(' ').map { it.toInt(16) }
-            if (bytes[0] == 0x90) {
-                strikes[bytes[1]] = sent.atNanos
-                struck.merge(bytes[1], 1, Int::plus)
-            }
-            if (bytes[0] == 0x80) releases.getOrPut(bytes[1]) { ArrayList() } += sent.atNanos
-        }
-        for ((key, count) in struck) assertEquals("key $key: each strike let go before the end", count, releases[key].orEmpty().size)
-        return strikes.mapValues { (key, on) -> on to releases[key].orEmpty() }
-    }
-
-    /** [piece] through Steven Piano's router at its own times: the keys held after each moment, the strikes sent, the keys held at the end. */
-    private fun route(piece: MidiPiece): Triple<java.util.TreeMap<Long, Int>, Int, Int> {
-        val router = NoteRouter().apply { restrikeMicros = 110 * MS }
-        val out = MidiBatch()
-        val keys = java.util.TreeMap<Long, Int>()
-        var strikes = 0
-        val events = piece.events
-        for (e in 0 until events.size) {
-            out.clear()
-            router.route(events.status(e), events.data1(e), events.data2(e), events.atMicros(e), out)
-            for (k in 0 until out.size) if (out.status(k) and 0xF0 == 0x90) strikes++
-            keys[events.atMicros(e)] = java.lang.Long.bitCount(router.activeLow) + java.lang.Long.bitCount(router.activeHigh)
-        }
-        return Triple(keys, strikes, java.lang.Long.bitCount(router.activeLow) + java.lang.Long.bitCount(router.activeHigh))
+        assertEquals(unlimited.single { it.key == 40 }, limited.single { it.key == 40 })
     }
 }
 
-private const val NANOS_PER_MS = 1_000_000L

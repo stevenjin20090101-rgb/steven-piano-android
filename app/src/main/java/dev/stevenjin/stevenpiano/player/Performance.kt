@@ -93,8 +93,9 @@ data class PianoFacts(
 /**
  * How a piece is played (DESIGN.md › v1.16 — M44): one pure pre-pass over the events a piece sends to the instrument,
  * run once as the piece loads, after its hands are known. In order: (a) [Expression], (b) [Dynamics] with the melody's
- * loudness ([Melody], M84), (c) the pedal held by the keys ([PedalHold], M84), (d) [Repeats], whose spacing applies to
- * what the pedal holds; then the background kept under its band ([Melody.Landing.settle]). It shapes what sounds alone:
+ * loudness ([Melody], M84), (c) the pedal held by the keys ([PedalHold], M84), then legato on a typed-in file ([Legato],
+ * M88), (d) [Repeats], whose spacing applies to what the pedal and legato hold; then the background kept under its band
+ * ([Melody.Landing.settle]). M88: a played file ([StepEntry]) keeps its timing: Expression shapes its loudness alone. It shapes what sounds alone:
  * the notes the roll and the score draw, the hands, the fingering and the chords stay the file's, and so do the pedal's
  * times and the piece's length. Only a piece's notes: the Keys screen and keyboards go through the router as before,
  * and so does everything shaped here, so the router's guards, the power watch's held keys and the piano's watchdog see
@@ -132,8 +133,9 @@ object Performance {
     ): MidiPiece = perform(piece, hands, settings, facts, checkpoint, tempoPct, velocityPct).piece
 
     /**
-     * [shape]'s piece, and (M84) the notes the pedal holds, which the engine lets go at their real strike + the piano's
-     * `hold` less [PedalHold.MARGIN_MS] whatever the tempo then ([HeldCeiling]); none when the pedal holds nothing.
+     * [shape]'s piece, and (M84) the notes the pedal or legato holds on, which the engine lets go at their real strike +
+     * the piano's `hold` less [PedalHold.MARGIN_MS] whatever the tempo then ([HeldCeiling]; none when nothing is held on),
+     * and (M88) whether it was typed in or played.
      */
     fun perform(
         piece: MidiPiece,
@@ -145,46 +147,55 @@ object Performance {
         velocityPct: Int = 100,
     ): Performed {
         val notes = NoteTable.read(piece.events) ?: return Performed(piece)
+        val entry = StepEntry.of(notes, piece)
+        val typed = entry == Entry.TYPED
         val restrike = restrikeMs(settings, facts) * MICROS_PER_MS
         val gap = Repeats.releaseGapMicros(restrike)
         checkpoint()
-        Expression.shape(notes, hands, piece, settings.expression, gap)
+        Expression.shape(notes, hands, piece, settings.expression, gap, timing = typed)
         checkpoint()
         Dynamics.shape(notes, settings.dynamicRange, settings.velocityFloor)
+        val sung by lazy(LazyThreadSafetyMode.NONE) { Melody.sung(notes, piece, hands) }
         val loudness = if (facts.freeRepeats) Loudness.SMOOTH else facts.loudness   // a MIDI piano has no steps
-        val melody = if (settings.melodyLouder) Melody.shape(notes, piece, hands, loudness, settings.velocityFloor, velocityPct) else null
+        val melody = if (settings.melodyLouder) Melody.shape(notes, sung, loudness, settings.velocityFloor, velocityPct) else null
         checkpoint()
-        if (!facts.freeRepeats) {
-            val hold = facts.holdMs
-            if (settings.pedalHold && facts.pedalOn == false && hold != null) {
-                PedalHold.shape(notes, piece.events, PedalHold.capMicros(hold, tempoPct), gap)
-            }
-            Repeats.shape(notes, restrike)
+        val hold = facts.holdMs
+        // How long the pedal or legato may hold a note from its strike: the piano's limit, none on a MIDI piano (no
+        // watchdog), and nothing held on a piano that doesn't say its hold.
+        val cap = when {
+            facts.freeRepeats -> Long.MAX_VALUE
+            hold != null -> PedalHold.capMicros(hold, tempoPct)
+            else -> 0L
         }
+        if (!facts.freeRepeats && settings.pedalHold && facts.pedalOn == false && hold != null) PedalHold.shape(notes, piece.events, cap, gap)
+        if (typed && settings.expression != ExpressionLevel.OFF) Legato.shape(notes, piece, sung, settings.expression, cap, gap)
+        if (!facts.freeRepeats) Repeats.shape(notes, restrike)
         melody?.settle(notes)
         checkpoint()
-        if (!notes.changed()) return Performed(piece)
+        if (!notes.changed()) return Performed(piece, entry = entry)
         val (events, marks) = notes.written()
-        val hold = facts.holdMs
-        val ceiling = if (marks != null && hold != null) HeldCeiling(marks, (hold - PedalHold.MARGIN_MS) * NANOS_PER_MS) else null
-        return Performed(piece.withEvents(events), ceiling)
+        val ceiling = if (marks != null && hold != null && !facts.freeRepeats) HeldCeiling(marks, (hold - PedalHold.MARGIN_MS) * NANOS_PER_MS) else null
+        return Performed(piece.withEvents(events), ceiling, entry)
     }
 
     private const val MICROS_PER_MS = 1_000L
     private const val NANOS_PER_MS = 1_000_000L
 }
 
-/** A piece as [Performance] shapes it to be played (M84): its [piece], and the [ceiling] of the notes the pedal holds, or none. */
-class Performed(val piece: MidiPiece, val ceiling: HeldCeiling? = null)
+/**
+ * A piece as [Performance] shapes it to be played (M84): its [piece], the [ceiling] of the notes the pedal or legato
+ * holds on, or none, and (M88) its [entry], typed in or played ([StepEntry]).
+ */
+class Performed(val piece: MidiPiece, val ceiling: HeldCeiling? = null, val entry: Entry = Entry.PLAYED)
 
 /**
- * The real-time limit of the notes the pedal holds by the keys (M84; [PedalHold]): the [PlaybackEngine] lets each go
- * [nanos] after its real strike at the latest (the piano's `hold` less [PedalHold.MARGIN_MS]), so however far the
- * tempo is slowed while it plays, the piano's hold watchdog never has to cut one. [marks]: one per event of the piece
- * played, true for the Note On of a note the pedal holds; nothing else is touched.
+ * The real-time limit of the notes held on past the music's end (M84: the pedal held by the keys, [PedalHold]; M88:
+ * legato, [Legato]): the [PlaybackEngine] lets each go [nanos] after its real strike at the latest (the piano's `hold`
+ * less [PedalHold.MARGIN_MS]), so however far the tempo is slowed while it plays, the piano's hold watchdog never has to
+ * cut one. [marks]: one per event of the piece played, true for the Note On of a note held on; nothing else is touched.
  */
 class HeldCeiling(private val marks: BooleanArray, val nanos: Long) {
-    /** Whether event [index] strikes a note the pedal holds. */
+    /** Whether event [index] strikes a note held on. */
     fun marks(index: Int): Boolean = index in marks.indices && marks[index]
 }
 
@@ -210,17 +221,20 @@ internal class NoteTable private constructor(
     /** False for a note [Repeats] leaves out. */
     val kept = BooleanArray(size) { true }
 
-    /** Where the pedal took over each note ([PedalHold], M84): its end before; [NOT_HELD] for a note it doesn't hold. */
+    /**
+     * Where the pedal ([PedalHold], M84) or legato ([Legato], M88) took over each note: its end before; [NOT_HELD] for a
+     * note neither holds on.
+     */
     val heldFrom = LongArray(size) { NOT_HELD }
 
-    /** How long the pedal may hold a note from its strike ([PedalHold.capMicros]); [Long.MAX_VALUE] while it holds none. */
+    /** How long the pedal or legato may hold a note from its strike ([PedalHold.capMicros]); [Long.MAX_VALUE] while neither holds one. */
     var holdCapMicros = Long.MAX_VALUE
 
     /**
-     * The notes the pedal holds past the music's end, or that stand for one it does ([Repeats]): the ones the engine lets
-     * go at their real strike + the piano's limit, whatever the tempo ([HeldCeiling]).
+     * The notes held on past the music's end, by the pedal or legato, or that stand for one that is ([Repeats]): the ones
+     * the engine lets go at their real strike + the piano's limit, whatever the tempo ([HeldCeiling]).
      */
-    val pedalled = BooleanArray(size)
+    val extended = BooleanArray(size)
 
     /** When the piece's last event sounds: no note ends past it, so the piece lasts as long as it did. */
     val lastMicros: Long = source.lastMicros
@@ -234,7 +248,9 @@ internal class NoteTable private constructor(
      */
     fun reachInto(i: Int, into: Int): Long {
         val from = heldFrom[i]
-        return if (from == NOT_HELD) end[i] else maxOf(from, minOf(end[i], onset[into] + holdCapMicros))
+        if (from == NOT_HELD) return end[i]
+        val limit = if (holdCapMicros > Long.MAX_VALUE - onset[into]) Long.MAX_VALUE else onset[into] + holdCapMicros
+        return maxOf(from, minOf(end[i], limit))
     }
 
     /** Whether any part changed anything. */
@@ -276,13 +292,13 @@ internal class NoteTable private constructor(
      */
     fun events(): EventList = written().first
 
-    /** [events], and one mark per event: true for the Note On of a note [pedalled]; null when none is. */
+    /** [events], and one mark per event: true for the Note On of a note [extended]; null when none is. */
     fun written(): Pair<EventList, BooleanArray?> {
         val capacity = source.size + size + 1
         val times = LongArray(capacity)
         val words = IntArray(capacity)
         val order = LongArray(capacity)
-        val marked = pedalled.any { it }
+        val marked = extended.any { it }
         val strikes = if (marked) BooleanArray(capacity) else null
         var count = 0
         fun emit(at: Long, rank: Int, word: Int, pedal: Boolean = false) {
@@ -303,7 +319,7 @@ internal class NoteTable private constructor(
             when (status and 0xF0) {
                 NOTE_ON -> {
                     if (open[held] != NONE) release(open[held])
-                    if (kept[note]) emit(onset[note], RANK_ON, MidiBatch.pack(status, key[note], velocity[note]), marked && pedalled[note])
+                    if (kept[note]) emit(onset[note], RANK_ON, MidiBatch.pack(status, key[note], velocity[note]), marked && extended[note])
                     open[held] = note++
                 }
                 NOTE_OFF -> if (open[held] != NONE) {

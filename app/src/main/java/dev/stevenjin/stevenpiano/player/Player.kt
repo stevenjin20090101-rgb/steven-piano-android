@@ -715,7 +715,8 @@ class Player(
             val played = worked.played
             loaded(if (facts.freeRepeats) Long.MAX_VALUE else Performance.restrikeMs(shaping, facts) * MICROS_PER_MS)
             scheduler.submit { now ->
-                engine.load(played.piece, now, played.ceiling)   // M84: the pedal's notes let go in real time at the piano's limit
+                engine.load(played.piece, now, played.ceiling)   // M84: the notes held on let go in real time at the piano's limit
+                engine.timing.kind = played.entry.words   // M88: the run's timing line says how the piece was made
                 loadedId = id
                 engine.setTempo(tempo, now)
                 if (start) engine.play(now, preRoll)
@@ -959,13 +960,13 @@ class Player(
     companion object {
         /**
          * A run's timing for the link's trail: how many events went out, the latest after its time, and
-         * where in the piece that was ("at 1:23.4", so it can be set beside the log's other lines). No
-         * title, no name.
+         * where in the piece that was ("at 1:23.4", so it can be set beside the log's other lines); M88: and how the
+         * piece was made ("; typed in", "; played"), when known. No title, no name.
          */
         fun timingLine(run: PlaybackTiming.Run): String {
             val tenths = run.latestAtMicros.coerceAtLeast(0) / 100_000
             val at = String.format(Locale.ROOT, "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
-            return "Timing: ${run.events} events, the latest ${run.latestMicros / 1_000} ms after its time, at $at"
+            return "Timing: ${run.events} events, the latest ${run.latestMicros / 1_000} ms after its time, at $at" + (run.kind?.let { "; $it" } ?: "")
         }
 
         /** A Live session's figures (v1.11 — M29): "Live: 412 notes, 2 ms median and 9 ms at most from the keyboard to the piano's queue". */

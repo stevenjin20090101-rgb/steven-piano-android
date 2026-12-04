@@ -422,8 +422,14 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
  * Owned by the scheduler thread, as the engine is.
  */
 class PlaybackTiming {
-    /** One run: [events] sent, the latest [latestMicros] after its time, that batch due at [latestAtMicros] of the piece. */
-    data class Run(val events: Int, val latestMicros: Long, val latestAtMicros: Long = 0L)
+    /**
+     * One run: [events] sent, the latest [latestMicros] after its time, that batch due at [latestAtMicros] of the piece;
+     * M88: [kind], how its piece was made ([Entry.words]: typed in, or played), when the player said.
+     */
+    data class Run(val events: Int, val latestMicros: Long, val latestAtMicros: Long = 0L, val kind: String? = null)
+
+    /** M88: how the piece now loaded was made ([Entry.words]), for its runs; the player sets it as it loads one. */
+    var kind: String? = null
 
     private var events = 0
     private var latest = 0L
@@ -440,7 +446,7 @@ class PlaybackTiming {
 
     /** The run is over: its figures are kept for [take] (none when it sent nothing). */
     fun close() {
-        if (events > 0) finished = Run(events, latest, latestAt)
+        if (events > 0) finished = Run(events, latest, latestAt, kind)
         events = 0
         latest = 0L
         latestAt = 0L

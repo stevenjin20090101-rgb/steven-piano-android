@@ -63,7 +63,7 @@ internal object Repeats {
                     t.kept[i] = false
                     standsFor[last]++
                     reach[last] = maxOf(reach[last], t.reachInto(i, last))   // what the pedal held, within its limit from this strike
-                    if (t.pedalled[i]) t.pedalled[last] = true   // and the engine's limit in real time with it
+                    if (t.extended[i]) t.extended[last] = true   // and the engine's limit in real time with it
                 }
             }
             var before = NONE

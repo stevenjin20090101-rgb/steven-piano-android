@@ -104,7 +104,7 @@ internal object PedalHold {
             if (until[i] <= t.end[i]) continue
             t.heldFrom[i] = t.end[i]
             t.end[i] = until[i]
-            t.pedalled[i] = true
+            t.extended[i] = true
         }
     }
 
