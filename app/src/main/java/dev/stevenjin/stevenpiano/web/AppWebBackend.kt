@@ -185,8 +185,9 @@ class AppWebBackend(
                 status = player.status,
                 loading = player.loading,
                 piece = shown,
-                // Below zero during the pause before a piece: the page shows 0:00 and "Starting" until it ends.
-                positionMs = if (piece == null) 0L else graph.player.positionMicrosAt(nanos) / MICROS_PER_MS,
+                // Below zero during the pause before a piece: the page shows 0:00 and "Starting" until it ends. M87: drawn the
+                // piano's lag behind the player (Notes on time), as the tablet's Now playing is, so the roll matches the sound.
+                positionMs = if (piece == null) 0L else graph.player.positionMicrosAt(nanos - graph.strikeLagMs.value * NANOS_PER_MS) / MICROS_PER_MS,
                 at = nanos / NANOS_PER_MS,
                 tempoPct = player.tempoPct,
                 transpose = player.transpose,

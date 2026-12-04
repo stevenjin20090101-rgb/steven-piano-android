@@ -81,6 +81,8 @@ import dev.stevenjin.stevenpiano.piano.PianoAction
 import dev.stevenjin.stevenpiano.piano.PianoSettingsRepository
 import dev.stevenjin.stevenpiano.piano.PianoState
 import dev.stevenjin.stevenpiano.piano.StoredLockKeys
+import dev.stevenjin.stevenpiano.piano.StrikeBypassKeeper
+import dev.stevenjin.stevenpiano.piano.StrikeTiming
 import dev.stevenjin.stevenpiano.player.PianoFacts
 import dev.stevenjin.stevenpiano.player.PlaybackStatus
 import dev.stevenjin.stevenpiano.player.Player
@@ -475,6 +477,32 @@ class AppGraph(private val app: Application) {
         )
     }
 
+    /**
+     * M87 (piano firmware 2.1.7): Notes on time paused while notes must sound the instant they are sent, on a piano that says
+     * `!compproto=1`: `strikebypass 1` while the Keys tab is on screen (live play: its own keys, and a MIDI keyboard through
+     * Live, which opens only there) or Test every key runs (also the safety check's sweep), `strikebypass 0` after; again at
+     * each connection. A temporary write: the person's Notes on time stays as chosen.
+     */
+    val strikeBypass: StrikeBypassKeeper by lazy {
+        StrikeBypassKeeper(
+            piano = pianoSettings.state,
+            live = liveThru.state.map { it.onScreen || it.open },
+            testing = remote.keyTest.state.map { it.running },
+            send = pianoSettings::bypass,
+            scope = appScope,
+        )
+    }
+
+    /**
+     * M87: the lag in force on Steven Piano, ms (`!strikelag`, 0..150; 0 on any other instrument, without the fact, or while
+     * the bypass holds): how long after a note is sent the piano plays it. Now playing draws that far behind the player.
+     */
+    val strikeLagMs: StateFlow<Long> by lazy {
+        combine(pianoSettings.state, pianoLink.kind) { state, kind ->
+            if (kind == InstrumentKind.StevenPiano) StrikeTiming.lagMs((state as? PianoState.Ready)?.facts) else 0L
+        }.distinctUntilChanged().stateIn(appScope, SharingStarted.Eagerly, 0L)
+    }
+
     /** The channels, in their order on screen (Calm, Epic, Baroque…), read from the app's assets the first time, off the main thread. */
     val channels: List<Channel> by lazy { Channels.load(app, builtIns.lists) }
 
@@ -711,6 +739,7 @@ class AppGraph(private val app: Application) {
             remote.followPlaying()   // v1.23 — M55: since when nothing plays, for a key held on
             startRail()   // v1.26 — M60: the 24 V rail on its smart plug (see the M60 block)
             ledRest.start()   // M81: after what it follows (the player, Live, the key test, the rail), before the piano connects
+            strikeBypass.start()   // M87: likewise (Live, the key test), before the piano connects
             launch { recording.recoverPending() }   // takes a crash left behind (v1.11 — M29), beside the rest
             // Permission is only ever asked for on the Piano tab; without it, launch stays quiet. A MIDI piano (v1.11 — M29)
             // connects with the same switch; by cable it needs no permission.

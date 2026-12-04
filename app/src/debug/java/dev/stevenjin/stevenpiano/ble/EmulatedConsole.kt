@@ -32,6 +32,13 @@ import java.util.Locale
  * refusals word for word, one `calstrike` every 300 ms across all keys ([now]'s clock), refused on a key whose board doesn't
  * answer (the 24 V off) and while a firmware update runs ([updating]); and `!stepsproto=1`, `!stepkeys` after
  * `!ledrestproto=1`. Without (2.1.4), none of it.
+ * With [pianist] too (M87, firmware 2.1.7, the default; `~/.claude/plans/pianist-firmware-2.1.7-brief.md` and the M87
+ * changes): `velsmooth`, `strikecomp`, `holdpwm`, `holdafter` and the live-only `strikebypass` after `velsteps`; `stepdelay`
+ * rows (one 0..250 ms delay per step of a key's `steptable` row; a key's new or cleared row clears its delay row); and
+ * `!compproto=1`, `!strikelag` (the largest delay in any row, capped at 150, while `strikecomp=1`, `fullpower=0`,
+ * `velsteps` 2..8 and no bypass allow; else 0) and `!delaykeys` after `!strays`. Every reply and refusal is 2.1.7's word
+ * for word (`firmware/docs/BLE_SETTINGS.md` › "Playing like a pianist (2.1.7)", firmware acbacc0). Nothing is delayed:
+ * the emulator plays nothing.
  */
 class EmulatedConsole(
     facts: Map<String, String> = DEFAULT_FACTS,
@@ -41,6 +48,8 @@ class EmulatedConsole(
     var steps: Boolean = true,
     /** M85, firmware 2.1.6: `boardaddr` and its facts. */
     var boardAddr: Boolean = true,
+    /** M87, firmware 2.1.7: playing like a pianist (smooth steps, Notes on time, the lighter hold, the bypass). */
+    var pianist: Boolean = true,
     /** The piano's millis() for `calstrike`'s 300 ms. */
     private val now: () -> Long = { System.nanoTime() / NANOS_PER_MS },
 ) {
@@ -81,6 +90,9 @@ class EmulatedConsole(
     /** M83, firmware 2.1.5: each calibrated key's row, and when the last `calstrike` struck (the piano's ms). */
     private val rows = sortedMapOf<Int, List<Int>>()
     private var lastStrikeMs: Long? = null
+
+    /** M87, firmware 2.1.7: each key's strike delays (ms), one per step of its `steptable` row. */
+    private val delays = sortedMapOf<Int, List<Int>>()
 
     /** A new connection (the lock's trust and nonce are each connection's own). */
     fun connected() {
@@ -124,6 +136,8 @@ class EmulatedConsole(
             name == BOARD_ADDR && boardAddr -> boardAddr(argument)   // M85, firmware 2.1.6
             name == "calstrike" && stepsHere() -> calStrike(command)   // M83, firmware 2.1.5
             name == "steptable" && stepsHere() -> stepTable(command)
+            name == STEP_DELAY && pianistHere() -> stepDelay(command)   // M87, firmware 2.1.7
+            name in PIANIST && pianistHere() && argument.isNotEmpty() -> pianist(name, argument)
             name in SOFT_RELEASE && argument.isNotEmpty() -> listOf("  unknown — soft release was removed in 2.1.4 (every key-up is a plain cut)")
             argument.isNotEmpty() && (name in values || name == "minwhite") && has(name) ->
                 set(if (name == "minwhite") "min" else name, argument)
@@ -143,6 +157,9 @@ class EmulatedConsole(
         if (fact == LED_REST_PROTO && restsHere()) return "1"
         if (fact == STEPS_PROTO && stepsHere()) return "1"   // M83
         if (fact == STEP_KEYS && stepsHere()) return rows.size.toString()
+        if (fact == COMP_PROTO && pianistHere()) return "1"   // M87
+        if (fact == STRIKE_LAG && pianistHere()) return lagInForce().toString()
+        if (fact == DELAY_KEYS && pianistHere()) return delays.size.toString()
         return facts[fact] ?: lock?.fact(fact)
     }
 
@@ -153,6 +170,7 @@ class EmulatedConsole(
             (if (restsHere()) listOf("!$LED_REST_PROTO=1") else emptyList()) +
             (if (stepsHere()) listOf("!$STEPS_PROTO=1", "!$STEP_KEYS=${rows.size}") else emptyList()) +
             (if (boardAddr) listOf("!$BOARD_ADDR_PROTO=1", "!$STRAYS=${strays()}") else emptyList()) +
+            (if (pianistHere()) listOf("!$COMP_PROTO=1", "!$STRIKE_LAG=${lagInForce()}", "!$DELAY_KEYS=${delays.size}") else emptyList()) +
             values.filterKeys(::has).map { (name, value) -> "$name=$value" } +
             (if (boardAddr) listOf("$BOARD_ADDR=${valueOf(BOARD_ADDR)}") else emptyList()) + "end"
 
@@ -160,6 +178,7 @@ class EmulatedConsole(
     private fun has(name: String): Boolean = when (name) {
         LED_REST -> restsHere()
         VEL_STEPS -> stepsHere()
+        in PIANIST -> pianistHere()
         in LED_COLOUR -> ledColour
         else -> true
     }
@@ -170,6 +189,87 @@ class EmulatedConsole(
     /** 2.1.5 has everything 2.1.3 has. */
     private fun stepsHere(): Boolean = restsHere() && steps
 
+    /** 2.1.7 has everything 2.1.5 has (the board addresses of 2.1.6 too). */
+    private fun pianistHere(): Boolean = stepsHere() && boardAddr && pianist
+
+    /**
+     * M87: the lag in force, ms: the largest delay in any row, capped at 150; 0 with no rows, or unless `strikecomp=1`,
+     * `fullpower=0`, `velsteps` ≥ 2 and no bypass.
+     */
+    fun lagInForce(): Int {
+        if (!pianistHere() || values[STRIKE_COMP] != "1" || values["fullpower"] != "0" || values[STRIKE_BYPASS] == "1") return 0
+        if ((values[VEL_STEPS]?.toIntOrNull() ?: 0) < 2) return 0
+        return (delays.values.flatten().maxOrNull() ?: 0).coerceAtMost(LAG_MOST_MS)
+    }
+
+    /** M87: one of 2.1.7's settings written ([PIANIST]), with its reply or refusal word for word. */
+    private fun pianist(name: String, argument: String): List<String> {
+        val v = argument.toLongOrNull()
+        val fullPower = values["fullpower"] == "1"
+        val stepsOff = (values[VEL_STEPS]?.toIntOrNull() ?: 0) < 2
+        return when (name) {
+            "velsmooth" -> {
+                if (v == null || v !in 0L..1L) return listOf("  velsmooth out of range (0 or 1)")
+                values[name] = v.toString()
+                listOf(
+                    "  velsmooth = $v: " + (if (v == 1L) "loudness slides between a key's steps" else "every note snaps to a step") +
+                        if (fullPower || stepsOff) " (shows with fullpower 0 and velsteps 2..8)" else "",
+                )
+            }
+            STRIKE_COMP -> {
+                if (v == null || v !in 0L..1L) return listOf("  strikecomp out of range (0 or 1)")
+                values[name] = v.toString()
+                val lag = lagInForce()
+                listOf(
+                    when {
+                        v == 0L -> "  strikecomp = 0: every note goes at once"
+                        lag > 0 -> "  strikecomp = 1: every note waits $lag ms less its strike delay"
+                        else -> "  strikecomp = 1 (not in force: needs fullpower 0, velsteps 2..8 and a stepdelay row" +
+                            (if (values[STRIKE_BYPASS] == "1") "; strikebypass is 1" else "") + ")"
+                    },
+                )
+            }
+            "holdpwm" -> {
+                if (v == null || v !in 0L..4095L || (v != 0L && v < HOLD_PWM_LEAST)) return listOf("  holdpwm out of range (0 or 200..4095)")
+                values[name] = v.toString()
+                listOf(
+                    if (v == 0L) {
+                        "  holdpwm = 0: a struck key stays at its strike level"
+                    } else {
+                        "  holdpwm = $v: a key struck harder drops to it ${values["holdafter"]} ms after the strike" +
+                            if (fullPower) " (shows once fullpower is 0)" else ""
+                    },
+                )
+            }
+            "holdafter" -> {
+                if (v == null || v !in 20L..500L) return listOf("  holdafter out of range (20..500 ms)")
+                values[name] = v.toString()
+                listOf("  holdafter = $v ms" + if (values["holdpwm"] == "0") " (holdpwm is 0: no drop)" else "")
+            }
+            else -> {   // strikebypass: exactly 0 or 1, live only; set over Bluetooth, it ends with the link
+                if (argument != "0" && argument != "1") return listOf("  usage: strikebypass 0|1")
+                values[name] = argument
+                listOf("  strike bypass = $argument (live only, never saved; ends with this Bluetooth link)")
+            }
+        }
+    }
+
+    /** M87, for the emulator's log: Notes on time as the piano holds it, and the lag it gives. */
+    fun pianistLine(): String =
+        "strikecomp ${values[STRIKE_COMP]}, fullpower ${values["fullpower"]}, velsteps ${values[VEL_STEPS]}, strikebypass " +
+            "${values[STRIKE_BYPASS]}, delay rows on ${delays.size} key" + (if (delays.size == 1) "" else "s") +
+            " (largest ${delays.values.flatten().maxOrNull() ?: 0} ms): !strikelag=${lagInForce()}; velsmooth ${values["velsmooth"]}, " +
+            "holdpwm ${values["holdpwm"]}, holdafter ${values["holdafter"]}"
+
+    /**
+     * M87, the emulator's `debug.stevenpiano.strikelag`: key 60 given a five-step row and a delay row whose largest is [ms],
+     * as a bench test would leave it, so Notes on time has a lag to give (once it is on, Full power off, the steps on).
+     */
+    fun seedDelays(ms: Int) {
+        val most = ms.coerceIn(0, STEP_DELAY_MOST)
+        rows[SEED_KEY] = listOf(1800, 2300, 2800, 3400, 4095)
+        delays[SEED_KEY] = listOf(most, most * 3 / 4, most / 2, most / 3, most / 4)
+    }
     /** The keys holding a calibration row and their PWMs (M83), for the emulator's log. */
     fun stepRows(): Map<Int, List<Int>> = rows.toMap()
 
@@ -238,6 +338,7 @@ class EmulatedConsole(
         val usage = listOf("  usage: steptable <note> [p1..pN rising 1..4095 | clear] | steptable clear")
         if (command == "steptable clear") {
             rows.clear()
+            delays.clear()   // M87: a key's row set or cleared clears its delay row
             return listOf("  steptable cleared: every key spreads its steps over min..max")
         }
         val tokens = command.removePrefix("steptable").split(' ').filter { it.isNotEmpty() }
@@ -249,6 +350,7 @@ class EmulatedConsole(
         }
         if (rest == listOf("clear")) {
             rows.remove(note)
+            delays.remove(note)   // M87
             return listOf("  steptable $note cleared")
         }
         val pwms = ArrayList<Int>()
@@ -259,7 +361,37 @@ class EmulatedConsole(
         }
         if (pwms.size < 2) return usage
         rows[note] = pwms
+        delays.remove(note)   // M87: the delays were measured at the old row's PWMs
         return listOf("  steptable $note = ${pwms.size} steps (saved by save or the auto-save)")
+    }
+
+    /**
+     * `stepdelay …` (M87, firmware 2.1.7): print one (`  stepdelay 60: 62 48 39 31`, or `none`), clear one, clear all, or set
+     * one delay 0..250 ms per step of the key's `steptable` row (refused without a row of that length), word for word.
+     */
+    private fun stepDelay(command: String): List<String> {
+        val usage = listOf("  usage: stepdelay <note> [d1..dN 0..250, one per step | clear] | stepdelay clear")
+        if (command == "stepdelay clear") {
+            delays.clear()
+            return listOf("  stepdelay cleared: no key has strike delays")
+        }
+        val tokens = command.removePrefix(STEP_DELAY).split(' ').filter { it.isNotEmpty() }
+        val note = tokens.firstOrNull()?.toIntOrNull()?.takeIf { it in 0..127 } ?: return usage
+        val rest = tokens.drop(1)
+        if (rest.isEmpty()) {
+            val row = delays[note] ?: return listOf("  stepdelay $note: none")
+            return listOf("  stepdelay $note:" + row.joinToString("") { " $it" })
+        }
+        if (rest.first() == "clear") {
+            if (rest.size > 1) return usage
+            delays.remove(note)
+            return listOf("  stepdelay $note cleared")
+        }
+        val ms = rest.map { it.toIntOrNull() ?: return usage }
+        if (ms.size > VEL_STEPS_MAX || ms.any { it !in 0..STEP_DELAY_MOST }) return usage
+        if (rows[note]?.size != ms.size) return listOf("  stepdelay refused: key $note has no steptable row of that length")
+        delays[note] = ms
+        return listOf("  stepdelay $note = ${ms.size} delays (saved by save or the auto-save)")
     }
 
     /**
@@ -269,8 +401,15 @@ class EmulatedConsole(
     fun linkDropped(): Boolean {
         val was = values[LED_REST] == "1"
         values[LED_REST] = "0"
+        if (values[STRIKE_BYPASS] == "1") bypassDropped = true
+        values[STRIKE_BYPASS] = "0"   // M87: the bypass ends with the link that set it too
         return was
     }
+
+    /** M87: whether the last [linkDropped] ended a `strikebypass 1` (read once, for the emulator's log). */
+    fun bypassEnded(): Boolean = bypassDropped.also { bypassDropped = false }
+
+    private var bypassDropped = false
 
     /** What the strip shows now, in words, for the emulator's log (M80): the tint over the colour, and the fade to it. */
     fun stripColour(): String {
@@ -362,6 +501,7 @@ class EmulatedConsole(
             } else {
                 listOf("  usage: $name 0|1")
             }
+            Range.Pianist -> emptyList()   // M87: [pianist] answers these
             Range.Refused -> listOf("  refused over Bluetooth — use the USB console")
         }
     }
@@ -425,6 +565,9 @@ class EmulatedConsole(
         /** M83: `velsteps`, 0 or 2..8. */
         data object Steps : Range
 
+        /** M87, firmware 2.1.7: answered by [pianist], word for word. */
+        data object Pianist : Range
+
         data class Decimal(val low: Float, val high: Float) : Range
 
         data object Refused : Range
@@ -459,6 +602,19 @@ class EmulatedConsole(
         private const val CAL_STRIKE_MS = 100
         private const val CAL_STRIKE_GAP_MS = 300L
         private const val NANOS_PER_MS = 1_000_000L
+
+        /** M87, firmware 2.1.7: its keys, its command, its facts and its limits. */
+        private const val STRIKE_COMP = "strikecomp"
+        private const val STRIKE_BYPASS = "strikebypass"
+        private val PIANIST = setOf("velsmooth", STRIKE_COMP, "holdpwm", "holdafter", STRIKE_BYPASS)
+        private const val STEP_DELAY = "stepdelay"
+        private const val COMP_PROTO = "compproto"
+        private const val STRIKE_LAG = "strikelag"
+        private const val DELAY_KEYS = "delaykeys"
+        private const val STEP_DELAY_MOST = 250
+        private const val LAG_MOST_MS = 150
+        private const val HOLD_PWM_LEAST = 200L
+        private const val SEED_KEY = 60
         private val KEYS = 24..107
         private val HEX = Regex("^[0-9a-f]{6}$")
 
@@ -511,6 +667,12 @@ class EmulatedConsole(
             Tunable("volume", "100", Range.Whole(0, 100)),
             Tunable("velcurve", "1.60", Range.Decimal(0.4f, 3.0f)),
             Tunable("velsteps", "5", Range.Steps),   // M83, firmware 2.1.5: stock 5
+            // M87, firmware 2.1.7: all off by default; the bypass live only, 0 at boot.
+            Tunable("velsmooth", "0", Range.Pianist),
+            Tunable("strikecomp", "0", Range.Pianist),
+            Tunable("holdpwm", "0", Range.Pianist),
+            Tunable("holdafter", "80", Range.Pianist),
+            Tunable("strikebypass", "0", Range.Pianist),
             Tunable("velmult", "1.00", Range.Decimal(0.1f, 5.0f)),
             Tunable("min", "1500", Range.Whole(0, 4095)),
             Tunable("minblack", "0", Range.Whole(0, 4095)),

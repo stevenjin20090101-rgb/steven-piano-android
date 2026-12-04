@@ -118,7 +118,7 @@ data class PianoSetting(
     /**
      * Shown only while the piano lists it in its dump: soft release's three, which firmware 2.1.4 removed (Steven: its
      * cushion was crashing the keys; every key-up is a plain cut now). A piano still on older firmware lists them, so
-     * there they stay, and soft release can be turned off.
+     * there they stay, and soft release can be turned off. M87: and 2.1.7's four ([StrikeTiming]), which only it lists.
      */
     val whenListed: Boolean = false,
 ) {
@@ -264,6 +264,17 @@ object PianoSettings {
         PianoSetting("volume", "Piano volume", LOUDNESS, SettingKind.Slider(0f, 100f), unit = "%"),
         // M83, firmware 2.1.5: Smooth (0) or 2..8 fixed steps; its section shows only on a piano with the steps.
         PianoSetting(LoudnessSteps.STEPS, "Steps", PianoSection.Steps, SettingKind.Stepper(0, LoudnessSteps.MOST, lowestOn = LoudnessSteps.LEAST), zero = "Smooth"),
+        // M87, firmware 2.1.7 (StrikeTiming): each only while the piano lists it; Hold after only while Lighter hold is on.
+        PianoSetting(StrikeTiming.SMOOTH, "Smooth between steps", PianoSection.Steps, SettingKind.Switch, whenListed = true),
+        PianoSetting(StrikeTiming.COMP, "Notes on time", PianoSection.Steps, SettingKind.Switch, whenListed = true),
+        PianoSetting(
+            StrikeTiming.HOLD_PWM, "Lighter hold", PianoSection.Steps,
+            SettingKind.Stepper(0, StrikeTiming.HOLD_PWM_MOST, step = 100, lowestOn = StrikeTiming.HOLD_PWM_LEAST), zero = "Off", whenListed = true,
+        ),
+        PianoSetting(
+            StrikeTiming.HOLD_AFTER, "Hold after", PianoSection.Steps,
+            SettingKind.Stepper(StrikeTiming.HOLD_AFTER_LEAST, StrikeTiming.HOLD_AFTER_MOST, step = 10), unit = "ms", whenListed = true,
+        ),
         PianoSetting("velcurve", "Velocity curve", TOUCH, SettingKind.Slider(0.4f, 3.0f, step = 0.05f, decimals = 2)),
         PianoSetting("velmult", "Velocity multiplier", TOUCH, SettingKind.Slider(0.1f, 5.0f, step = 0.1f, decimals = 2)),
         PianoSetting("min", "White-key floor", TOUCH, SettingKind.Slider(0f, 4095f)),
@@ -327,6 +338,13 @@ object PianoSettings {
     /** [fold]'s sections, in order. */
     fun folded(fold: PianoFold): List<PianoSection> = PianoSection.entries.filter { it.fold == fold }
 
+    /**
+     * What [fold]'s disclosure row says it holds, for [ready] (null: not read yet): its sections' eyebrows, those with at
+     * least one row shown ([listed]), "Touch · Timing · Drive" where 2.1.4 and later hide soft release's Release.
+     */
+    fun foldSummary(fold: PianoFold, ready: PianoState.Ready?): String =
+        folded(fold).filter { section -> rows(section).any { listed(it, ready) } }.mapNotNull { it.title }.joinToString(" · ")
+
     /** What [section] shows, in order: its facts, its settings, and the rows that are not settings where they belong. */
     fun rows(section: PianoSection): List<PianoRow> = rowsBySection.getValue(section)
 
@@ -337,19 +355,20 @@ object PianoSettings {
     fun listed(row: PianoRow, ready: PianoState.Ready?): Boolean {
         if (row == PianoRow.Steps) return LoudnessSteps.supported(ready?.facts)   // M83: only where the piano has the steps
         val setting = (row as? PianoRow.Control)?.setting ?: return true
-        if (setting.section == PianoSection.Steps) return LoudnessSteps.supported(ready?.facts)
-        return !setting.whenListed || ready?.values?.containsKey(setting.name) == true
+        if (setting.section == PianoSection.Steps && !LoudnessSteps.supported(ready?.facts)) return false
+        if (setting.whenListed && ready?.values?.containsKey(setting.name) != true) return false
+        return StrikeTiming.shows(setting.name, ready?.values)   // M87: Hold after only while Lighter hold is on
     }
 
     /**
-     * The [PianoSetting.whenListed] settings [state] doesn't list, and (M83) the loudness steps' rows on a piano without
-     * `!stepsproto=1`: hidden from the pages and from search, by their anchors.
+     * The settings [state] doesn't show ([listed]: the [PianoSetting.whenListed] ones it doesn't list, M87's Hold after
+     * while Lighter hold is off) and (M83) the loudness steps' rows on a piano without `!stepsproto=1`: hidden from the
+     * pages and from search, by their anchors.
      */
     fun unlisted(state: PianoState?): Set<String> {
         val ready = state as? PianoState.Ready
-        val values = ready?.values
-        val gone = all.filter { it.whenListed && values?.containsKey(it.name) != true }.map { it.name }.toSet()
-        return if (LoudnessSteps.supported(ready?.facts)) gone else gone + inSection(PianoSection.Steps).map { it.name } + STEPS_ANCHOR
+        val gone = all.filterNot { listed(PianoRow.Control(it), ready) }.map { it.name }.toSet()
+        return if (LoudnessSteps.supported(ready?.facts)) gone else gone + STEPS_ANCHOR
     }
 
     /** Where search lands for Find the loudness steps (M83). */
@@ -424,12 +443,21 @@ object PianoSettings {
     /**
      * Writing one of these changes others on the piano, so those are read back too: volume below 100 turns full power
      * off; the shortest strike and the repeat gap make the repeat period (`!repeatms`, read back when the piano reports it).
+     * M87 (2.1.7): Notes on time is in force only with Full power off and the steps on, and the bypass suspends it, so
+     * each of those reads the lag in force again (`!strikelag`, when the piano reports it). Not volume: below 100 % it is
+     * refused while Full power is kept on (1.22), so it never turns Full power off from here.
      */
     val alsoRead: Map<String, List<String>> = mapOf(
         "volume" to listOf("fullpower"),
         "gap" to listOf("!repeatms"),
         "minstrike" to listOf("!repeatms"),
+        "fullpower" to listOf(STRIKE_LAG),
+        LoudnessSteps.STEPS to listOf(STRIKE_LAG),
+        StrikeTiming.COMP to listOf(STRIKE_LAG),
+        StrikeTiming.BYPASS to listOf(STRIKE_LAG),
     )
+
+    private const val STRIKE_LAG = "!" + StrikeTiming.LAG
 
     /** The keys the test actions take (the piano's 84), and where they start. */
     val testKeys: IntRange = 24..107

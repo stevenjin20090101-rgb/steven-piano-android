@@ -113,7 +113,8 @@ import dev.stevenjin.stevenpiano.ui.components.rememberArtworkRow
 import dev.stevenjin.stevenpiano.ui.components.rememberBackdrop
 import dev.stevenjin.stevenpiano.ui.components.secondaryText
 import dev.stevenjin.stevenpiano.ui.rememberChannelName
-import dev.stevenjin.stevenpiano.ui.screens.nowplaying.RollClock
+import dev.stevenjin.stevenpiano.ui.screens.nowplaying.rememberHeardKeys
+import dev.stevenjin.stevenpiano.ui.screens.nowplaying.rememberRollClock
 import dev.stevenjin.stevenpiano.ui.screens.nowplaying.rememberFrameNanos
 import dev.stevenjin.stevenpiano.ui.screens.quiet.LocalPlayAnyway
 import dev.stevenjin.stevenpiano.ui.screens.quiet.quietUntil
@@ -615,7 +616,8 @@ private fun PaperRoll(
             .background(Brush.verticalGradient(0f to Color.Transparent, BACKDROP_FADED to canvas, 1f to canvas)),
     )
     val player = LocalContext.current.graph.player
-    val roll = remember(player) { RollClock(player) }
+    val roll = rememberRollClock(player)
+    val heard = rememberHeardKeys(player)   // M87: the strip's keys lit at the sound
     val frame = rememberFrameNanos(playing, piece.pieceId, settle = 0, roll = roll)
     // Wide screens (a tablet on the piano, read from a step away) take the larger title, and its eyebrow to match.
     val wide = LocalAppFrame.current.twoPane
@@ -662,7 +664,7 @@ private fun PaperRoll(
             blackKeyLanes = false,   // the notes stand on the portrait, not on bars of black
         )
         HairlineDivider()
-        KeyboardStrip(frame, { player.activeKeysLow }, { player.activeKeysHigh }, clock = roll)
+        KeyboardStrip(frame, heard::low, heard::high, clock = roll)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LiveDot(LinkDot.of(connected, sending = sending))

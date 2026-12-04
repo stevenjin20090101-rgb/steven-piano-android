@@ -159,7 +159,8 @@ class PianoLockTest {
         assertEquals(LockPhase.Trusted, repo.lock.value.phase)
         assertEquals(
             "released in order after auth ok, each read back where it was",
-            listOf("fullpower 1", "get fullpower", "save", "ledbright 40", "get ledbright"),
+            // M87: Full power read back with the lag it moves (the emulated piano is 2.1.7)
+            listOf("fullpower 1", "get fullpower", "get !strikelag", "save", "ledbright 40", "get ledbright"),
             console.sent.drop(2),
         )
         assertEquals("1", repo.ready().values["fullpower"])

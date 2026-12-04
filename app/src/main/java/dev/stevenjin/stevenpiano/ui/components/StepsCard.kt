@@ -61,6 +61,8 @@ import dev.stevenjin.stevenpiano.audio.StepsPhase
 import dev.stevenjin.stevenpiano.audio.StepsResult
 import dev.stevenjin.stevenpiano.audio.StepsState
 import dev.stevenjin.stevenpiano.graph
+import dev.stevenjin.stevenpiano.piano.PianoState
+import dev.stevenjin.stevenpiano.piano.StrikeTiming
 import dev.stevenjin.stevenpiano.ui.StepsCopy
 import dev.stevenjin.stevenpiano.ui.screens.piano.pages.KeyMap
 import dev.stevenjin.stevenpiano.ui.theme.LocalAttention
@@ -80,6 +82,7 @@ import dev.stevenjin.stevenpiano.ui.theme.rememberReducedMotion
  * - **Found**: how many keys got how many steps, the keys not calibrated named and shown on the map in the attention amber
  *   (a warning: they spread their steps between the floor and the ceiling), then OK.
  * - **Stopped**: why, and that nothing was written (or how far the writing got), then OK.
+ * - M87: after either, on a piano with Notes on time (firmware 2.1.7), that the new steps cleared the strike timing.
  *
  * It holds every touch and Back while it shows; it fades in and out (a cut under reduced motion); nothing loops; every
  * control is 48 dp or more.
@@ -193,6 +196,7 @@ private fun Found(result: StepsResult, onDismiss: () -> Unit) {
         KeyMap(KeyTestState(results = KeyTest.KEYS.map { KeyResult(it, it !in result.uncalibrated) }), said = listOfNotNull(summary, uncalibrated).joinToString(". "))
     }
     if (uncalibrated != null) Text(uncalibrated, style = MaterialTheme.typography.bodyLarge, color = LocalAttention.current)
+    TimingCleared(written = true)
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TOUCH)) { Text(StepsCopy.OK) }
     }
@@ -204,9 +208,22 @@ private fun Stopped(state: StepsState, onDismiss: () -> Unit) {
     Title(StepsCopy.STOPPED_TITLE)
     state.stopped?.let { Line(it, Modifier.padding(top = 12.dp)) }
     Line(if (state.written > 0 || state.fullPowerOff) StepsCopy.partly(state.written, state.fullPowerOff) else StepsCopy.NOTHING_WRITTEN)
+    TimingCleared(written = state.written > 0)
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TOUCH)) { Text(StepsCopy.OK) }
     }
+}
+
+/**
+ * M87 (firmware 2.1.7): on a piano that says `!compproto=1`, one line saying the new steps cleared the keys' strike timing
+ * (a key's new `steptable` row clears its `stepdelay` row), so the bench test must run again before Notes on time means
+ * anything. Nothing when no row was [written], or on an older piano.
+ */
+@Composable
+private fun TimingCleared(written: Boolean) {
+    val piano by LocalContext.current.graph.pianoSettings.state.collectAsStateWithLifecycle()
+    if (!written || !StrikeTiming.supported((piano as? PianoState.Ready)?.facts)) return
+    Line(StepsCopy.TIMING_CLEARED, Modifier.padding(top = 12.dp))
 }
 
 /** The screen stays on while it runs (a screen that slept would end it with the microphone): the window's own flag. */

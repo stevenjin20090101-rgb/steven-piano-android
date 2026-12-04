@@ -10,6 +10,7 @@
 package dev.stevenjin.stevenpiano.ui
 
 import dev.stevenjin.stevenpiano.audio.StepsResult
+import dev.stevenjin.stevenpiano.piano.StrikeTiming
 import dev.stevenjin.stevenpiano.ui.screens.keys.KeyboardGeometry
 
 /**
@@ -37,6 +38,25 @@ object StepsCopy {
         }
         return listOfNotNull(steps, "${calibrated.coerceAtMost(of)} of $of keys calibrated").joinToString(" · ")
     }
+
+    // ---- Playing like a pianist (M87, piano firmware 2.1.7) ----------------------------------------------------------------
+
+    /**
+     * Notes on time's line under its switch: "Notes sound 62 ms after they're sent" while it is in force, or why it does
+     * nothing yet; null while it is off (the switch's own note shows).
+     */
+    fun notesOnTime(now: StrikeTiming.Now): String? = when (now) {
+        StrikeTiming.Now.Off -> null
+        is StrikeTiming.Now.Lag -> "Notes sound ${now.lagMs} ms after they're sent"
+        StrikeTiming.Now.FullPower -> "Does nothing while Full power is on"
+        StrikeTiming.Now.NoSteps -> "Does nothing while Steps is on Smooth"
+        StrikeTiming.Now.NotMeasured -> "Does nothing yet: no key's strike timing is measured"
+        StrikeTiming.Now.Bypassed -> "Paused while keys are played live or tested"
+    }
+
+    /** The calibration's result card, on a piano that says `!compproto=1`: new steps clear the keys' strike timing. */
+    const val TIMING_CLEARED =
+        "The new steps cleared the keys' strike timing, so the bench test must run again before Notes on time does anything."
 
     // ---- The confirm --------------------------------------------------------------------------------------------------
     const val CONFIRM_TITLE = "Find the loudness steps?"

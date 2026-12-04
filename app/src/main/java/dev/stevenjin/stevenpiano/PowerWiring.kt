@@ -54,6 +54,7 @@ import dev.stevenjin.stevenpiano.power.RailKeeper
 import dev.stevenjin.stevenpiano.power.RailPhase
 import dev.stevenjin.stevenpiano.power.RailPower
 import dev.stevenjin.stevenpiano.power.SwitchBotRail
+import dev.stevenjin.stevenpiano.power.WatchedKeys
 import dev.stevenjin.stevenpiano.service.PowerService
 import dev.stevenjin.stevenpiano.ui.LockCopy
 import dev.stevenjin.stevenpiano.ui.PowerCopy
@@ -320,6 +321,7 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
         followOnHours()   // v1.39 — M76
         followCooling()   // v1.40 — M78
         followPieceStarts()
+        appScope.launch { graph.strikeLagMs.collect { lagNow = it } }   // M87: before anything plays
         RailHold(
             appScope,
             player = combine(graph.player.state, graph.pianoLink.kind) { s, kind ->
@@ -563,20 +565,32 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
 
     // ==== v1.30 — M67: the power watch (SMART_PLUG.md › rule 11; BUILD_SPEC.md › v1.30 — M67) ==========================
 
-    /** The keys the player's router holds, over time: what the rail's power watch weighs the 24 V's draw against. */
-    val heldKeys: HeldKeys by lazy { HeldKeys(SystemClock::elapsedRealtime) }
+    /**
+     * The keys the player's router holds, over time: what the rail's power watch weighs the 24 V's draw against. M87
+     * (firmware 2.1.7): each note counted until the lag in force when it was sent past its note-off ([AppGraph.strikeLagMs]:
+     * Notes on time defers a note 0..L, never earlier), the latest its coil may be on.
+     */
+    val heldKeys: HeldKeys by lazy { HeldKeys(lagMs = { lagNow }, now = SystemClock::elapsedRealtime) }
+
+    /** M87: the lag in force as [startRail] follows it, for [heldKeys] on the player's scheduler thread. */
+    @Volatile
+    private var lagNow = 0L
+
+    /** M87: [heldKeys] as the watches weigh them: the piano's longest hold, and its pedal only where it has one (`pedalon=1`). */
+    private val watchedKeys: WatchedKeys by lazy { WatchedKeys(heldKeys, ::pianoLongestHold) { pianoValue(PIANO_PEDAL)?.trim() == "1" } }
 
     /**
-     * What the rail's power watch reads beyond the plug: [heldKeys] (each key at most the piano's longest hold), the piano's
-     * `!active` and `!i2cfails`, its Full power (on unless it says otherwise), and the safety check it makes due.
+     * What the rail's power watch reads beyond the plug: [heldKeys] (each key at most the piano's longest hold; M87: each
+     * until the lag past its note-off, and the pedal only on a piano with one: [watchedKeys]), the piano's `!active` and
+     * `!i2cfails`, its Full power (on unless it says otherwise), and the safety check it makes due.
      */
     private val railWatch: PowerHost by lazy {
         object : PowerHost {
-            override fun held(from: Long, to: Long): Double = heldKeys.held(from, to, pianoLongestHold())
+            override fun held(from: Long, to: Long): Double = watchedKeys.held(from, to)
 
-            override fun pedalDown(from: Long, to: Long): Boolean = heldKeys.pedalDown(from, to)
+            override fun pedalDown(from: Long, to: Long): Boolean = watchedKeys.pedalDown(from, to)
 
-            override fun struckSince(at: Long): Boolean = heldKeys.struckSince(at)
+            override fun struckSince(at: Long): Boolean = watchedKeys.struckSince(at)
 
             override suspend fun ask(fact: String): String? = graph.pianoSettings.ask(fact, RAIL_CHECK_MS)
 
@@ -615,6 +629,9 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
         /** The piano's longest hold, ms, and the least it takes (v1.30 — M67: the power watch). */
         const val PIANO_HOLD = "hold"
         const val PIANO_HOLD_LEAST_MS = 50L
+
+        /** M87: the piano's sustain pedal switch (`pedalon`): its motor draws only where it is 1. */
+        const val PIANO_PEDAL = "pedalon"
 
         // v1.26 — M60: the rail.
         const val BOARDS_FACT = "boards"

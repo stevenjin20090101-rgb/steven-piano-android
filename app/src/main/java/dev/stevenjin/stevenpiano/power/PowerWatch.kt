@@ -273,23 +273,40 @@ class PowerWatch(railUpWatts: Double?) {
  * shortest strike, `minstrike`) and at most the piano's longest hold: its hold watchdog lets every coil go then, whatever
  * the music holds, so a coil on for longer is the fault itself. [now] is the keeper's clock, ms. Thread-safe; nothing is
  * allocated as it goes.
+ *
+ * M87 (piano firmware 2.1.7, Notes on time): with a lag L in force ([lagMs]: the piano's `!strikelag`, read as each step
+ * is recorded), the piano defers each note-on by 0..L (L less that key's own strike delay) and its note-off by the same,
+ * never earlier. So a note is counted from its note-on as sent until its note-off as sent plus the L in force when it was
+ * sent (its longest-hold cap moved by L too): the latest its coil may be on. A coil on past that is unexplained, as
+ * before; a stretch of the pedal likewise until L after it came up. Never shorter than without the lag; with L = 0
+ * exactly as before.
  */
-class HeldKeys(private val now: () -> Long) {
+class HeldKeys(
+    /** M87: the lag in force now, ms (0..150; 0 on a piano without Notes on time). First, so `HeldKeys { clock }` is [now]. */
+    private val lagMs: () -> Long = { 0L },
+    private val now: () -> Long,
+) {
     /** When each of the 84 keys went down; [NONE] while it is up. */
     private val downAt = LongArray(KeyMap.KEY_COUNT) { NONE }
 
-    /** The strokes that ended, oldest first (a ring): when each key went down, and up. */
+    /** M87: the lag in force when each key went down (its coil may come on, and go off, up to this much later). */
+    private val downLate = LongArray(KeyMap.KEY_COUNT)
+
+    /** The strokes that ended, oldest first (a ring): when each key went down, and up, and the lag it went down with. */
     private val strokeFrom = LongArray(STROKES)
     private val strokeTo = LongArray(STROKES)
+    private val strokeLate = LongArray(STROKES)
     private var strokeFirst = 0
     private var strokes = 0
 
-    /** The pedal's stretches down that ended (a ring), and since when it is down now ([NONE]: up). */
+    /** The pedal's stretches down that ended (a ring), and since when it is down now ([NONE]: up); M87: and their lags. */
     private val pedalFrom = LongArray(PEDALS)
     private val pedalTo = LongArray(PEDALS)
+    private val pedalLate = LongArray(PEDALS)
     private var pedalFirst = 0
     private var pedals = 0
     private var pedalSince = NONE
+    private var pedalSinceLate = 0L
 
     private var low = 0L
     private var high = 0L
@@ -299,23 +316,31 @@ class HeldKeys(private val now: () -> Long) {
     @Synchronized
     fun record(low: Long, high: Long, pedalDown: Boolean) {
         val t = now()
-        flip(this.low xor low, low, 0, t)
-        flip(this.high xor high, high, Long.SIZE_BITS, t)
+        val late = lagMs().coerceIn(0L, LAG_MOST_MS)
+        flip(this.low xor low, low, 0, t, late)
+        flip(this.high xor high, high, Long.SIZE_BITS, t, late)
         this.low = low
         this.high = high
-        if (pedalDown && pedalSince == NONE) pedalSince = t
+        if (pedalDown && pedalSince == NONE) {
+            pedalSince = t
+            pedalSinceLate = late
+        }
         if (!pedalDown && pedalSince != NONE) {
             if (pedals == PEDALS) drop(pedal = true)
             val j = (pedalFirst + pedals++) % PEDALS
             pedalFrom[j] = pedalSince
             pedalTo[j] = t
+            pedalLate[j] = maxOf(pedalSinceLate, late)
             pedalSince = NONE
         }
-        while (strokes > 0 && strokeTo[strokeFirst] + MIN_ON_MS < t - KEPT_MS) drop(pedal = false)
-        while (pedals > 0 && pedalTo[pedalFirst] < t - KEPT_MS) drop(pedal = true)
+        while (strokes > 0 && strokeTo[strokeFirst] + MIN_ON_MS + strokeLate[strokeFirst] < t - KEPT_MS) drop(pedal = false)
+        while (pedals > 0 && pedalTo[pedalFirst] + pedalLate[pedalFirst] < t - KEPT_MS) drop(pedal = true)
     }
 
-    /** The keys held over [from]..[to], time-averaged: each from its strike, [MIN_ON_MS] at least, [longestMs] at most. */
+    /**
+     * The keys held over [from]..[to], time-averaged: each from its strike, [MIN_ON_MS] at least, [longestMs] at most; M87:
+     * each until the lag it was sent with past its end (the averaging window is never widened, so nothing is diluted).
+     */
     @Synchronized
     fun held(from: Long, to: Long, longestMs: Long): Double {
         if (to <= from) return 0.0
@@ -323,19 +348,22 @@ class HeldKeys(private val now: () -> Long) {
         for (i in 0 until strokes) {
             val j = (strokeFirst + i) % STROKES
             val down = strokeFrom[j]
-            ms += overlap(down, minOf(maxOf(strokeTo[j], down + MIN_ON_MS), down + longestMs), from, to)
+            ms += overlap(down, minOf(maxOf(strokeTo[j], down + MIN_ON_MS), down + longestMs) + strokeLate[j], from, to)
         }
-        for (down in downAt) if (down != NONE) ms += overlap(down, down + longestMs, from, to)
+        for (key in downAt.indices) {
+            val down = downAt[key]
+            if (down != NONE) ms += overlap(down, down + longestMs + downLate[key], from, to)
+        }
         return ms.toDouble() / (to - from)
     }
 
-    /** Whether the pedal was down at any moment of [from]..[to]. */
+    /** Whether the pedal was down at any moment of [from]..[to]; M87: a stretch counts until its lag past its end. */
     @Synchronized
     fun pedalDown(from: Long, to: Long): Boolean {
         if (pedalSince != NONE && pedalSince <= to) return true
         for (i in 0 until pedals) {
             val j = (pedalFirst + i) % PEDALS
-            if (pedalFrom[j] <= to && pedalTo[j] >= from) return true
+            if (pedalFrom[j] <= to && pedalTo[j] + pedalLate[j] >= from) return true
         }
         return false
     }
@@ -357,12 +385,13 @@ class HeldKeys(private val now: () -> Long) {
         val j = (strokeFirst + strokes++) % STROKES
         strokeFrom[j] = from
         strokeTo[j] = to
+        strokeLate[j] = 0L   // M87: the console's strikes never wait in the delay line
         if (lastStrike == NONE || from > lastStrike) lastStrike = from
         val t = now()
-        while (strokes > 0 && strokeTo[strokeFirst] + MIN_ON_MS < t - KEPT_MS) drop(pedal = false)
+        while (strokes > 0 && strokeTo[strokeFirst] + MIN_ON_MS + strokeLate[strokeFirst] < t - KEPT_MS) drop(pedal = false)
     }
 
-    private fun flip(changed: Long, bits: Long, first: Int, t: Long) {
+    private fun flip(changed: Long, bits: Long, first: Int, t: Long, late: Long) {
         var left = changed
         while (left != 0L) {
             val bit = java.lang.Long.numberOfTrailingZeros(left)
@@ -371,12 +400,14 @@ class HeldKeys(private val now: () -> Long) {
             if (key >= downAt.size) continue
             if (bits and (1L shl bit) != 0L) {
                 downAt[key] = t
+                downLate[key] = late
                 lastStrike = t
             } else if (downAt[key] != NONE) {
                 if (strokes == STROKES) drop(pedal = false)
                 val j = (strokeFirst + strokes++) % STROKES
                 strokeFrom[j] = downAt[key]
                 strokeTo[j] = t
+                strokeLate[j] = downLate[key]   // its note-off is deferred by what its note-on was
                 downAt[key] = NONE
             }
         }
@@ -402,10 +433,28 @@ class HeldKeys(private val now: () -> Long) {
         /** The longest hold the firmware allows (`hold` is clamped to it): the hold taken when the piano doesn't say. */
         const val HOLD_CEILING_MS = 4_000L
 
+        /** M87: the most a note waits in the piano's delay line (firmware 2.1.7 caps `!strikelag` at 150 ms). */
+        const val LAG_MOST_MS = 150L
+
         /** What is kept: the last 10 s (the watch looks about 2.5 s back), 1024 strokes and 64 pedal stretches at most. */
         private const val KEPT_MS = 10_000L
         private const val STROKES = 1024
         private const val PEDALS = 64
         private const val NONE = Long.MIN_VALUE
     }
+}
+
+/**
+ * The router's keys and pedal as the rail's power watch weighs them ([PowerHost.held], [PowerHost.pedalDown],
+ * [PowerHost.struckSince]): [keys] with the piano's longest hold ([longestMs]) applied, and (M87) the pedal only on a piano
+ * that has one ([hasPedal]: `pedalon=1`). With `pedalon=0` no motor draws, so a file's CC64 never makes the watches look
+ * away (the floor watch skipping its reading, the board rule allowing the motor's watts): only a piano with its pedal on
+ * explains a draw by it.
+ */
+class WatchedKeys(private val keys: HeldKeys, private val longestMs: () -> Long, private val hasPedal: () -> Boolean) {
+    fun held(from: Long, to: Long): Double = keys.held(from, to, longestMs())
+
+    fun pedalDown(from: Long, to: Long): Boolean = hasPedal() && keys.pedalDown(from, to)
+
+    fun struckSince(at: Long): Boolean = keys.struckSince(at)
 }

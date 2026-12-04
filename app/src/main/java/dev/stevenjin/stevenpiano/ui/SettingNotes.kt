@@ -24,6 +24,11 @@ object SettingNotes {
         "volume" to "How loud the piano plays overall",
         // Sound and touch › LOUDNESS STEPS (M83, firmware 2.1.5)
         "velsteps" to "How many fixed strengths each note snaps to",
+        // … and M87, firmware 2.1.7 (Notes on time's line says what it does now: StrikeCopy)
+        "velsmooth" to "Loudness glides between the measured steps",
+        "strikecomp" to "Soft and loud notes sound together",
+        "holdpwm" to "Keep off until the bench checks the I²C errors with it on",
+        "holdafter" to "How long after the strike the hold gets lighter",
         // Fine tuning › TOUCH
         "velcurve" to "Shapes how loudness rises from soft to hard",
         "velmult" to "Scales every note's loudness up or down",

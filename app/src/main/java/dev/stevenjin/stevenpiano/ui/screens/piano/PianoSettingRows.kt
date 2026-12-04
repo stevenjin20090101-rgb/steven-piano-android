@@ -65,6 +65,7 @@ import dev.stevenjin.stevenpiano.piano.PianoSettings
 import dev.stevenjin.stevenpiano.piano.PianoState
 import dev.stevenjin.stevenpiano.piano.Preset
 import dev.stevenjin.stevenpiano.piano.SettingKind
+import dev.stevenjin.stevenpiano.piano.StrikeTiming
 import dev.stevenjin.stevenpiano.ui.components.ActionButton
 import dev.stevenjin.stevenpiano.ui.components.ActionRow
 import dev.stevenjin.stevenpiano.ui.SettingNotes
@@ -185,7 +186,7 @@ fun PianoPageContent(page: PianoPage, report: PianoReport, actions: PianoSetting
         SectionRule()
         DisclosureRow(
             fold.title,
-            value = inside.mapNotNull { it.title }.joinToString(" · "),
+            value = PianoSettings.foldSummary(fold, ready),   // a section with nothing shown (Release on 2.1.4+) left out
             open = fold in actions.openFolds,
             onToggle = { actions.toggleFold(fold) },
             reduced = reduced,
@@ -268,6 +269,7 @@ private fun placeOf(about: String?): String = when {
     PianoSettings.named(about) != null -> about
     about in LedColour.names -> about   // M80: under the colour's own row (the tint's under Colour)
     about == LedRest.KEY -> about   // M81: under Between pieces
+    about == StrikeTiming.BYPASS -> StrikeTiming.COMP   // M87: under Notes on time, which the bypass pauses
     about == PianoAction.LedTest.command -> about
     about == PianoAction.TestMin.command || about == PianoAction.TestMax.command -> STRIKE_TEST
     PianoSettings.presets.any { it.command == about } -> PRESETS
@@ -303,6 +305,8 @@ private fun SettingRow(setting: PianoSetting, ready: PianoState.Ready?, actions:
     val enabled = wire != null && !setting.readOnly && ready.lock.writable
     val change: (String) -> Unit = { actions.setPianoValue(setting.name, it) }
     val spoken = setting.spoken(wire)
+    // M87: Notes on time's line says what it does now: the lag in force, or why it does nothing yet.
+    val note = if (setting.name == StrikeTiming.COMP) StepsCopy.notesOnTime(StrikeTiming.why(ready?.values, ready?.facts)) ?: setting.note else setting.note
     when (val kind = setting.kind) {
         SettingKind.Switch -> {
             // Full power goes off only after a warning (v1.22, fire safety); everything else at once.
@@ -312,7 +316,7 @@ private fun SettingRow(setting: PianoSetting, ready: PianoState.Ready?, actions:
                 checked = wire != null && wire.trim() != "0",
                 onChange = { on -> if (!on && setting.name == FULL_POWER_SETTING) askOff = true else change(PianoSettings.wire(on)) },
                 enabled = enabled,
-                note = setting.note,
+                note = note,
                 stateDescription = spoken,
             )
             if (askOff) {

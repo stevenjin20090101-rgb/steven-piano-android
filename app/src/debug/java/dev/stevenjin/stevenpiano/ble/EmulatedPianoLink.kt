@@ -66,6 +66,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * `adb logcat -s PianoLink`), and every struck key goes to the emulator's microphone ([EmulatedStrikes]), which answers it
  * with a loudness from a made-up curve of that key's. `adb shell setprop debug.stevenpiano.steps none` makes the next
  * connection a 2.1.4 piano, without them.
+ * Playing like a pianist (M87, firmware 2.1.7): it takes `velsmooth`, `strikecomp`, `holdpwm`, `holdafter`, `strikebypass`
+ * and `stepdelay`, and says `!compproto=1`, `!strikelag` and `!delaykeys`; each of those lines (and `fullpower`, `velsteps`,
+ * `steptable`, which move the lag) is logged with its reply and the lag it leaves ("Pianist: strikecomp 1 → … !strikelag=62",
+ * `adb logcat -s PianoLink`), and a bypass the link ends says so. `adb shell setprop debug.stevenpiano.strikelag 62` gives
+ * key 60 a steptable row and a delay row whose largest is 62 ms as the next connection starts (a bench test's result), so
+ * Notes on time has a lag once it is on with Full power off; `debug.stevenpiano.pianist none` makes it a 2.1.6 piano.
  */
 class EmulatedPianoLink(
     private val consoleMode: () -> ConsoleMode = ::consoleModeFromProperty,
@@ -107,6 +113,10 @@ class EmulatedPianoLink(
             if (mode == ConsoleMode.Mute) return
             val answer = synchronized(emulated) { emulated.handle(text) }
             val key = text.substringBefore(' ')
+            if (key in PIANIST_KEYS && !text.startsWith("get ")) {
+                // M87: Notes on time and its neighbours, logged with the reply and the lag the piano holds now.
+                Log.i(TAG, "Pianist: $text → ${answer.firstOrNull()?.trim().orEmpty()}; " + synchronized(emulated) { emulated.pianistLine() })
+            }
             if (key in STEPS_KEYS) {
                 // M83: the loudness steps, logged with the reply; a strike sounds in the emulator's microphone.
                 val reply = answer.firstOrNull()?.trim().orEmpty()
@@ -168,6 +178,11 @@ class EmulatedPianoLink(
             emulated.ledColour = SystemProperty.read(LED_COLOUR_PROPERTY).trim() != NO_LED_COLOUR
             emulated.ledRest = SystemProperty.read(LED_REST_PROPERTY).trim() != NO_LED_REST   // M81
             emulated.steps = SystemProperty.read(STEPS_PROPERTY).trim() != NO_STEPS   // M83
+            emulated.pianist = SystemProperty.read(PIANIST_PROPERTY).trim() != NO_PIANIST   // M87
+            SystemProperty.read(STRIKE_LAG_PROPERTY).trim().toIntOrNull()?.let { ms ->
+                emulated.seedDelays(ms)
+                Log.i(TAG, "Pianist: key 60 seeded with a delay row (debug.stevenpiano.strikelag $ms): " + emulated.pianistLine())
+            }
         }
         console = if (mode == ConsoleMode.None) null else channel
         val fake = fakeOta()
@@ -266,8 +281,9 @@ class EmulatedPianoLink(
 
     /** M81: the link dropped, so a `ledrest 1` it set ends (firmware 2.1.3): the strip back to the notes. */
     private fun restEnds() {
-        val strip = synchronized(emulated) { if (emulated.linkDropped()) emulated.stripColour() else null } ?: return
-        Log.i(TAG, "LED strip: the link that set ledrest dropped: ledrest 0, $strip")
+        val (strip, bypass) = synchronized(emulated) { (if (emulated.linkDropped()) emulated.stripColour() else null) to emulated.bypassEnded() }
+        if (bypass) Log.i(TAG, "Pianist: the link that set strikebypass dropped: strikebypass 0, " + synchronized(emulated) { emulated.pianistLine() })
+        if (strip != null) Log.i(TAG, "LED strip: the link that set ledrest dropped: ledrest 0, $strip")
     }
 
     override fun send(batch: MidiBatch, dropPending: Boolean) {
@@ -323,6 +339,12 @@ class EmulatedPianoLink(
         private const val NO_STEPS = "none"
         private val STEPS_KEYS = setOf("velsteps", "steptable", "calstrike", "fullpower", "save")
         private val STRUCK = Regex("""^calstrike (\d+) at (\d+): struck for \d+ ms$""")
+
+        /** M87: `debug.stevenpiano.pianist none`: a 2.1.6 piano; `debug.stevenpiano.strikelag <ms>`: key 60's delay row seeded. */
+        private const val PIANIST_PROPERTY = "debug.stevenpiano.pianist"
+        private const val NO_PIANIST = "none"
+        private const val STRIKE_LAG_PROPERTY = "debug.stevenpiano.strikelag"
+        private val PIANIST_KEYS = setOf("velsmooth", "strikecomp", "holdpwm", "holdafter", "strikebypass", "stepdelay", "fullpower", "velsteps", "steptable")
         private const val UNSET = "(unset)"
 
         /** The emulated piano's Bluetooth address, from the range RFC 7042 keeps for documentation. */
