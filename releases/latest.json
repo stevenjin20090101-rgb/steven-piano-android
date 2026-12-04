@@ -1,9 +1,9 @@
 {
-  "versionCode": 59,
-  "versionName": "1.48",
-  "notes": "Sort the song list by Popular, Hardest, Most keys at once or Recently played, with a Disney section. Find the loudness steps: a 12-minute listening calibration that gives each key clearly different soft-to-loud steps (needs piano firmware 2.1.5). A power board whose address switch is stuck can be ticked to work at its other address, on that piano only (needs firmware 2.1.6).",
-  "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.48/steven-piano-1.48.apk",
-  "sha256": "1dc723c0b4e93ca3ba36156903098907d20c1142195d0f6837bd5c299f0e9932",
-  "sizeBytes": 14616991,
+  "versionCode": 60,
+  "versionName": "1.49",
+  "notes": "Plays more like a pianist. Typed-in pieces get the melody a touch ahead, chords rolled, notes joined smoothly and phrases shaped; recordings keep their own timing. Melody louder puts the tune over the accompaniment, and Hold notes for the pedal holds notes through the pedal marks on a piano with no pedal, always let go before the piano's safety limit. With piano firmware 2.1.7: Smooth between steps, Notes on time (soft and loud notes sound together) and Lighter hold, each off until switched on.",
+  "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.49/steven-piano-1.49.apk",
+  "sha256": "7056c5925f3e91127b93da74c5fbb7313a515e16c398500bf9c540fc06799643",
+  "sizeBytes": 14635627,
   "minSdk": 26
 }
