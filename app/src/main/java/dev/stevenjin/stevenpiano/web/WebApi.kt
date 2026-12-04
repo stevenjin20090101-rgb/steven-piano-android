@@ -22,6 +22,7 @@ import dev.stevenjin.stevenpiano.piano.PianoPage
 import dev.stevenjin.stevenpiano.piano.PianoSetting
 import dev.stevenjin.stevenpiano.piano.PianoSettings
 import dev.stevenjin.stevenpiano.piano.SettingKind
+import dev.stevenjin.stevenpiano.piano.StrikeTiming
 import dev.stevenjin.stevenpiano.player.DynamicRange
 import dev.stevenjin.stevenpiano.player.ExpressionLevel
 import dev.stevenjin.stevenpiano.player.Performance
@@ -631,6 +632,9 @@ object WebApi {
             .put("zero", s.zero ?: JSONObject.NULL)
             .put("percentOf255", s.asPercentOf255)
             .put("note", s.note ?: JSONObject.NULL)
+            // M87: shown only while the piano lists it, and Hold after only while Lighter hold is on, as on the tablet.
+            .put("whenListed", s.whenListed)
+            .put("shownWith", if (s.name == StrikeTiming.HOLD_AFTER) StrikeTiming.HOLD_PWM else JSONObject.NULL)
     }
 
     private fun statusName(status: PlaybackStatus): String = status.name.lowercase()

@@ -484,7 +484,34 @@ export function create(host, body, tools) {
   }
 
   /** One of the piano's settings as a row, in the control its kind takes; null for a kind this page doesn't know. */
+  /**
+   * A piano setting's row, hidden while the piano doesn't list it (soft release on 2.1.4 and later; 2.1.7's four on earlier
+   * firmware: [whenListed]) or while the setting it hangs on is off (Hold after under Lighter hold: [shownWith]), as the
+   * tablet's pages hide them (M87).
+   */
   function pianoRow(setting) {
+    const node = pianoControlRow(setting);
+    if (node && (setting.whenListed || setting.shownWith)) {
+      controls.push({
+        update() {
+          node.hidden = !pianoListed(setting);
+        },
+      });
+    }
+    return node;
+  }
+
+  /** Whether the piano's page shows [setting] now (see pianoRow). */
+  function pianoListed(setting) {
+    if (setting.whenListed && typeof values()[setting.name] !== 'string') return false;
+    if (setting.shownWith) {
+      const on = Number(pianoValue(setting.shownWith));
+      return Number.isFinite(on) && on > 0;
+    }
+    return true;
+  }
+
+  function pianoControlRow(setting) {
     const kind = setting.kind || {};
     const name = setting.name;
     const label = setting.label || name;
@@ -628,7 +655,10 @@ export function create(host, body, tools) {
         });
       }
       const head = part.title ? h('div', { class: 'card-head' }, h('h2', { text: part.title }), meta) : null;
-      nodes.push(h('section', { class: 'card', 'aria-label': part.title || page.title }, head, rows));
+      const card = h('section', { class: 'card', 'aria-label': part.title || page.title }, head, rows);
+      // A card whose every row is hidden (Release on 2.1.4 and later) goes too, as the tablet's section does.
+      if (settings.every((s) => s.whenListed || s.shownWith)) controls.push({ update() { card.hidden = rows.every((r) => r.hidden); } });
+      nodes.push(card);
     }
     return nodes;
   }

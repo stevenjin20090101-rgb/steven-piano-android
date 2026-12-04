@@ -209,6 +209,16 @@ class PianoSettingsRepository(
         session?.set(LedRest.KEY, if (on) LedRest.ON else LedRest.OFF, temporary = true, hold = false)
     }
 
+    /**
+     * Notes on time paused (M87, firmware 2.1.7): `strikebypass 1` ([on]), so nothing waits in the piano's delay line and
+     * `!strikelag` reads 0, or `strikebypass 0`. Sent as [rest] is, always a temporary write: it never counts for a save, nor
+     * holds one back, and the piano never stores it (live only; it ends with the link that set it). The lag is read again
+     * after it ([PianoSettings.alsoRead]). Nothing on a piano without `!compproto=1`.
+     */
+    fun bypass(on: Boolean) {
+        session?.set(StrikeTiming.BYPASS, if (on) StrikeTiming.ON else StrikeTiming.OFF, temporary = true, hold = false)
+    }
+
     /** Applies a feel preset on the piano, then reads everything again: a preset changes several settings. */
     fun preset(command: String) {
         session?.preset(command)
@@ -597,6 +607,8 @@ class PianoSettingsRepository(
             val led = name in LedColour.names
             val valid = when {
                 name == LedRest.KEY -> LedRest.supported(facts) && LedRest.accepts(value) && temporary && !hold
+                // M87: the bypass the same way, where the dump said `!compproto=1`, exactly `0` or `1`.
+                name == StrikeTiming.BYPASS -> StrikeTiming.supported(facts) && StrikeTiming.accepts(value) && temporary && !hold
                 led -> LedColour.supported(facts) && LedColour.accepts(name, value) && (name != LedColour.TINT || (temporary && !hold))
                 setting == null || setting.readOnly -> false
                 else -> WIRE_VALUE.matches(value)
@@ -751,7 +763,7 @@ class PianoSettingsRepository(
             send("$name $value")
             // M80: the strip's tint goes by itself at every piece, so an unnamed refusal after it is never put on it (a
             // refusal of the tint names it: "usage: ledtint RRGGBB|off"). M81: the strip's rest too ("usage: ledrest 0|1").
-            if (name == LedColour.TINT || name == LedRest.KEY) lastCommand = person
+            if (name == LedColour.TINT || name == LedRest.KEY || name == StrikeTiming.BYPASS) lastCommand = person   // M87: the bypass too
             for (read in listOf(name) + PianoSettings.alsoRead[name].orEmpty()) {
                 if (read.startsWith("!") && read.removePrefix("!") !in facts) continue
                 awaiting += Awaited(read, if (read == name) write else null)
@@ -952,6 +964,7 @@ class PianoSettingsRepository(
             val known = PianoSettings.named(first) != null ||
                 first in LedColour.names ||   // M80: "usage: ledcolor RRGGBB (6 hex digits)", "ledfade out of range (0..5000 ms)"
                 first == LedRest.KEY ||   // M81: "usage: ledrest 0|1"
+                first == StrikeTiming.BYPASS ||   // M87: "usage: strikebypass 0|1"
                 PianoAction.entries.any { it.command == first } ||
                 PianoSettings.presets.any { it.command == first }
             return first.takeIf { known }

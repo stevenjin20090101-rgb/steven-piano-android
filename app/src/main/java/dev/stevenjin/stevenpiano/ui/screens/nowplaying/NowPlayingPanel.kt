@@ -190,7 +190,7 @@ private fun ColumnScope.PanelPiece(
     onAbout: () -> Unit,
 ) {
     val playing = state.status == PlaybackStatus.Playing
-    val roll = remember(player) { RollClock(player) }
+    val roll = rememberRollClock(player)
     var settle by remember { mutableIntStateOf(0) }
     val frame = rememberFrameNanos(playing, piece.pieceId, settle, roll)
     val starting by remember(roll, frame, playing) { derivedStateOf { playing && roll.positionAt(frame.longValue) < 0L } }

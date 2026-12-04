@@ -22,6 +22,7 @@ import dev.stevenjin.stevenpiano.audio.MicrophoneStandIn
 import dev.stevenjin.stevenpiano.ble.LinkState
 import dev.stevenjin.stevenpiano.diag.AndroidSystemProbe
 import dev.stevenjin.stevenpiano.diag.HeldKey
+import dev.stevenjin.stevenpiano.diag.LinkLog
 import dev.stevenjin.stevenpiano.diag.PianoDiag
 import dev.stevenjin.stevenpiano.diag.QuietSince
 import dev.stevenjin.stevenpiano.diag.RunningNow
@@ -250,8 +251,19 @@ class RemoteActions internal constructor(private val graph: AppGraph, private va
         )
     }
 
-    /** Test every key (v1.23 — M55): every strike through the player's live path, the microphone hearing which keys sounded. */
-    val keyTest: KeyTest by lazy { KeyTest(graph.appScope, keyTestPiano, listening, before = graph.keyTestRail) }
+    /**
+     * Test every key (v1.23 — M55): every strike through the player's live path, the microphone hearing which keys sounded.
+     * M87 (firmware 2.1.7): before the first strike, after the 24 V, Notes on time paused ([AppGraph.strikeBypass] holds
+     * `strikebypass 1` while the test runs) and read back as no lag, 2 s at most, so each key sounds where its microphone
+     * window listens (the stamps are not moved). It strikes anyway after that, saying so in the link log.
+     */
+    val keyTest: KeyTest by lazy {
+        KeyTest(graph.appScope, keyTestPiano, listening, before = {
+            val up = graph.keyTestRail()
+            if (up && !graph.strikeBypass.settled()) LinkLog.warn("Key test: Notes on time not read back as paused within 2 s")
+            up
+        })
+    }
 
     /** The piano as the key test strikes it: the player's live keys and stop sequence, the instrument's link, the gates. */
     private val keyTestPiano = object : KeyTest.Piano {

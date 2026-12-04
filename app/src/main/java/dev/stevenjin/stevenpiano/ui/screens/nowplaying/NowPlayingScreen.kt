@@ -320,7 +320,7 @@ private fun ColumnScope.PieceView(
     onAbout: () -> Unit,
 ) {
     val playing = state.status == PlaybackStatus.Playing
-    val roll = remember(player) { RollClock(player) }
+    val roll = rememberRollClock(player)
     var settle by remember { mutableIntStateOf(0) }
     val frame = rememberFrameNanos(playing, piece.pieceId, settle, roll)
     // The pause before the piece: playing, and the music not reached yet.

@@ -47,7 +47,12 @@ class PianoSettingsTableTest {
         assertTrue("the dump list parsed", spec.size > 40)
         val missing = PianoSettings.all.filterNot { it.whenListed }.map { it.name }.filter { it !in spec }
         assertEquals("not in BLE_SETTINGS.md's dump list", emptyList<String>(), missing)
-        assertEquals("shown only while a piano lists them", listOf("softrelease", "releasepwm", "releasems"), PianoSettings.all.filter { it.whenListed }.map { it.name })
+        // M87: and 2.1.7's four, which only it lists (the spec beside this project may not have them yet).
+        assertEquals(
+            "shown only while a piano lists them",
+            listOf("velsmooth", "strikecomp", "holdpwm", "holdafter", "softrelease", "releasepwm", "releasems"),
+            PianoSettings.all.filter { it.whenListed }.map { it.name },
+        )
     }
 
     @Test
@@ -83,7 +88,11 @@ class PianoSettingsTableTest {
         // strip at rest (2.1.3) too, the tablet's own choice.
         val tunables = spec.keys.filterNot { it.startsWith("!") }
         // M85 (2.1.6): `boardaddr`, the boards' addresses, has its own tick rows under the power boards, not a table row.
-        assertEquals(listOf("keyviz"), tunables - PianoSettings.all.map { it.name }.toSet() - LedColour.names - LedRest.KEY - BoardAddress.KEY)
+        // M87 (2.1.7): `strikebypass`, live only, is the tablet's own to hold (live play, the key test), as `ledrest` is.
+        assertEquals(
+            listOf("keyviz"),
+            tunables - PianoSettings.all.map { it.name }.toSet() - LedColour.names - LedRest.KEY - BoardAddress.KEY - StrikeTiming.BYPASS,
+        )
     }
 
     @Test
@@ -94,7 +103,8 @@ class PianoSettingsTableTest {
         val new = PianoState.Ready(mapOf("gap" to "30"), emptyMap())
         assertTrue("2.1.3 and before: shown, so soft release can be turned off", rows.all { PianoSettings.listed(it, old) })
         assertTrue("2.1.4: hidden", rows.none { PianoSettings.listed(it, new) })
-        val steps = setOf(LoudnessSteps.STEPS, PianoSettings.STEPS_ANCHOR)   // M83: neither piano says !stepsproto=1
+        // M83: neither piano says !stepsproto=1, so the steps' section is hidden, 2.1.7's rows in it too (M87).
+        val steps = setOf(LoudnessSteps.STEPS, PianoSettings.STEPS_ANCHOR) + PIANIST
         assertEquals(steps, PianoSettings.unlisted(old))
         assertEquals(soft + steps, PianoSettings.unlisted(new))
         assertTrue("every other row shows as ever", PianoSettings.all.filterNot { it.name in soft || it.section == PianoSection.Steps }.all { s ->
@@ -105,12 +115,13 @@ class PianoSettingsTableTest {
     @Test
     fun `the loudness steps' section shows only on a piano that says stepsproto=1 (firmware 2_1_5, M83)`() {
         val rows = PianoSettings.rows(PianoSection.Steps)
-        assertEquals(listOf(PianoRow.Steps, PianoRow.Control(PianoSettings.named("velsteps")!!)), rows)
+        val control = { name: String -> PianoRow.Control(PianoSettings.named(name)!!) }
+        assertEquals(listOf(PianoRow.Steps, control("velsteps")) + PIANIST.map(control), rows)
         assertEquals("Sound and touch, after LOUDNESS", PianoPage.Feel, PianoSection.Steps.page)
         val before = PianoState.Ready(mapOf("fullpower" to "1"), mapOf("ledrestproto" to "1"))
         val after = PianoState.Ready(mapOf("fullpower" to "1", "velsteps" to "5"), mapOf("stepsproto" to "1", "stepkeys" to "82"))
         assertTrue("2.1.4: none of it", rows.none { PianoSettings.listed(it, before) })
-        assertTrue("2.1.5: all of it", rows.all { PianoSettings.listed(it, after) })
+        assertEquals("2.1.5: the steps, and none of 2.1.7's", listOf(PianoRow.Steps, control("velsteps")), rows.filter { PianoSettings.listed(it, after) })
         assertTrue(PianoSettings.unlisted(after).none { it == "velsteps" || it == PianoSettings.STEPS_ANCHOR })
         val velsteps = PianoSettings.named("velsteps")!!
         assertEquals("Smooth", velsteps.display("0"))
@@ -171,5 +182,42 @@ class PianoSettingsTableTest {
         assertEquals("0.40", PianoSettings.wire(curve.snap(0f)))
         assertEquals("3.00", PianoSettings.wire(curve.snap(9f)))
         assertEquals("booleans travel as 0 or 1", "1", PianoSettings.wire(true))
+    }
+
+    @Test
+    fun `2_1_7's rows show only while the piano lists them, Hold after only while Lighter hold is on (M87)`() {
+        val rows = PianoSettings.rows(PianoSection.Steps)
+        val values = mapOf(
+            "fullpower" to "0", "velsteps" to "5", "velsmooth" to "0", "strikecomp" to "1", "holdpwm" to "0", "holdafter" to "80",
+            "strikebypass" to "0",
+        )
+        val facts = mapOf("stepsproto" to "1", "stepkeys" to "82", "compproto" to "1", "strikelag" to "62", "delaykeys" to "80")
+        val off = PianoState.Ready(values, facts)
+        val shown = rows.filter { PianoSettings.listed(it, off) }.mapNotNull { (it as? PianoRow.Control)?.setting?.name }
+        assertEquals("Lighter hold off: no Hold after", listOf("velsteps", "velsmooth", "strikecomp", "holdpwm"), shown)
+        assertEquals(setOf("holdafter"), PianoSettings.unlisted(off) intersect PIANIST.toSet())
+        val on = off.copy(values = values + ("holdpwm" to "1200"))
+        assertTrue("Lighter hold on: Hold after under it", rows.all { PianoSettings.listed(it, on) })
+        assertTrue(PianoSettings.unlisted(on).none { it in PIANIST })
+        // Their kinds, ranges and words.
+        val hold = PianoSettings.named("holdpwm")!!
+        assertEquals("Off", hold.display("0"))
+        assertEquals("from Off straight to 200", 200, (hold.kind as SettingKind.Stepper).next(0, up = true))
+        assertEquals(0, (hold.kind as SettingKind.Stepper).next(200, up = false))
+        assertEquals("120 milliseconds", PianoSettings.named("holdafter")!!.spoken("120"))
+        assertTrue("never a row: the bypass is the tablet's own", PianoSettings.named(StrikeTiming.BYPASS) == null)
+    }
+
+    @Test
+    fun `writing what moves the lag reads it again (M87)`() {
+        for (name in listOf("strikecomp", "velsteps", "fullpower", "strikebypass")) {
+            assertTrue(name, "!strikelag" in PianoSettings.alsoRead[name].orEmpty())
+        }
+        assertEquals("volume still reads Full power first", "fullpower", PianoSettings.alsoRead["volume"]!!.first())
+    }
+
+    private companion object {
+        /** M87, firmware 2.1.7: the four rows after the steps' count, in order. */
+        val PIANIST = listOf("velsmooth", "strikecomp", "holdpwm", "holdafter")
     }
 }
