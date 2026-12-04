@@ -368,3 +368,7 @@ note-off + L (the averaging window is never widened); the Keys tab and the key t
 temporary write, sent again at each connection). `PowerHost.pedalDown` counts only with `pedalon=1` (unknown: not counted).
 The app never sends `holdpwm` unless a person changes it. Emulator: `debug.stevenpiano.strikelag <ms>` seeds key 60's delay
 row; `debug.stevenpiano.pianist none` makes a 2.1.6 piano.
+
+## The release: 1.49 (versionCode 60)
+
+Plays more like a pianist. Typed-in pieces get the melody a touch ahead, chords rolled, notes joined smoothly and phrases shaped; recordings keep their own timing. Melody louder puts the tune over the accompaniment, and Hold notes for the pedal holds notes through the pedal marks on a piano with no pedal, always let go before the piano's safety limit. With piano firmware 2.1.7: Smooth between steps, Notes on time (soft and loud notes sound together) and Lighter hold, each off until switched on.
