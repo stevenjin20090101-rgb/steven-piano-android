@@ -35,11 +35,11 @@ import kotlin.math.sqrt
  * - **Repeated chords**: of identical chords in a row, the second (the fourth …) × 0.96, then back.
  * - **The file's own dynamics**: the factors' full effect on a flat file (velocities' standard deviation under 6), 30 %
  *   of it from 20 up, in proportion between.
- * - **Timing, never accumulating**: a cluster's melody note starts 8 ms before the cluster's time, the others stay; a
+ * - **Timing, never accumulating** (M88: only on a file on the grid, [StepEntry]; a played one keeps its own): a cluster's melody note starts 8 ms before the cluster's time, the others stay; a
  *   cluster of three or more notes within 10 ms rolls from the bottom over 12 ms, its top note on the beat (the roll
  *   takes the lead's place); the first note of a phrase after a rest starts 15 ms late (at most half its length) and ends
  *   where it ended; the last note of a phrase holds up to 20 % longer, never past its key's next onset less the release
- *   gap of [Repeats], nor past the piece's last event.
+ *   gap of [Repeats], nor past the piece's last event, nor (M88) past the piano's limit from its strike.
  * - **Bounds**: velocities 1–127; no note added or taken away; no onset more than [MAX_SHIFT_MICROS] from the file's,
  *   none before the note before it on its channel and key lets go, none past its own end; the pedal's times and the
  *   piece's length unchanged.
@@ -76,35 +76,42 @@ internal object Expression {
     const val HOLD = 0.2
     const val MAX_SHIFT_MICROS = 25_000L
 
-    /** Shapes [t] in place at [level]; [hands] one per note, or none; [releaseGapMicros] is what a key must be up before it strikes again. */
-    fun shape(t: NoteTable, hands: ByteArray?, piece: MidiPiece, level: ExpressionLevel, releaseGapMicros: Long) {
+    /**
+     * Shapes [t] in place at [level]; [hands] one per note, or none; [releaseGapMicros] is what a key must be up before it
+     * strikes again. [timing] false (M88: a played file, [StepEntry]): the loudness alone, every onset and end as it was.
+     * [capMicros] (M88): the phrase-end hold lets a note go this long after its strike at the latest, the piano's limit as
+     * the pedal's ([PedalHold.capMicros]), and marks it for the engine's real-time limit ([NoteTable.extended]); 0 or
+     * less, no phrase-end hold (a piano that doesn't say its hold).
+     */
+    fun shape(
+        t: NoteTable,
+        hands: ByteArray?,
+        piece: MidiPiece,
+        level: ExpressionLevel,
+        releaseGapMicros: Long,
+        timing: Boolean = true,
+        capMicros: Long = Long.MAX_VALUE,
+    ) {
         if (level == ExpressionLevel.OFF) return
         val full = level == ExpressionLevel.FULL
         val scale = if (full) 2.0 else 1.0
-        // The notes shaped, in time order (the table's order is the events').
-        var shaped = 0
-        for (i in 0 until t.size) if (t.shapes(i)) shaped++
-        if (shaped == 0) return
-        val order = IntArray(shaped)
-        shaped = 0
-        for (i in 0 until t.size) if (t.shapes(i)) order[shaped++] = i
+        val order = order(t)
+        if (order.isEmpty()) return
         val starts = clusters(t, order)
         val clusters = starts.size - 1
         val split = hands != null && hands.size == t.size
         val factor = DoubleArray(t.size) { 1.0 }
 
         // Roles.
-        val melodyOf = IntArray(clusters) { NONE }
+        val melodyOf = melodyOf(t, order, starts, hands)
         for (c in 0 until clusters) {
-            var melody = NONE
+            val melody = melodyOf[c]
             var bass = NONE
             for (p in starts[c] until starts[c + 1]) {
                 val i = order[p]
-                if ((!split || hands!![i] == Hands.RIGHT) && (melody == NONE || t.key[i] > t.key[melody])) melody = i
                 if ((!split || hands!![i] == Hands.LEFT) && (bass == NONE || t.key[i] < t.key[bass])) bass = i
             }
             if (bass == melody) bass = NONE   // a note alone is the melody
-            melodyOf[c] = melody
             for (p in starts[c] until starts[c + 1]) {
                 val i = order[p]
                 factor[i] *= 1 + scale * when (i) {
@@ -169,6 +176,7 @@ internal object Expression {
         // Velocities, as much of the effect as the file's own dynamics leave room for.
         val weight = weight(deviation(t, order))
         for (i in order) t.velocity[i] = (t.velocity[i] * (1 + weight * (factor[i] - 1))).roundToInt().coerceIn(1, 127)
+        if (!timing) return   // M88: a performance keeps the person's timing
 
         // Timing: each note's shift from the file's onset, never carried on to the next.
         val shift = LongArray(t.size)
@@ -198,7 +206,8 @@ internal object Expression {
             letGo[held] = t.fileEnd[i]
         }
 
-        // The last note of each phrase holds on, up to its key's next onset less the release gap.
+        // The last note of each phrase holds on, up to its key's next onset less the release gap, within the piano's limit.
+        if (capMicros <= 0L) return
         val groups = t.keyGroups()
         val next = IntArray(t.size) { NONE }
         for (k in 0 until NoteTable.KEYS) for (j in groups.starts[k] until groups.starts[k + 1] - 1) next[groups.notes[j]] = groups.notes[j + 1]
@@ -206,10 +215,55 @@ internal object Expression {
         for (i in hold) {
             val length = t.fileEnd[i] - t.fileOnset[i]
             if (length <= 0L) continue
-            var until = minOf(t.fileEnd[i] + (length * longer).roundToLong(), t.lastMicros)
+            val limit = if (capMicros > Long.MAX_VALUE - t.onset[i]) Long.MAX_VALUE else t.onset[i] + capMicros
+            var until = minOf(t.fileEnd[i] + (length * longer).roundToLong(), t.lastMicros, limit)
             if (next[i] != NONE) until = minOf(until, t.onset[next[i]] - releaseGapMicros)
-            if (until > t.end[i]) t.end[i] = until
+            if (until <= t.end[i]) continue
+            if (t.heldFrom[i] == NoteTable.NOT_HELD) t.heldFrom[i] = t.end[i]
+            t.end[i] = until
+            t.extended[i] = true   // M88: the engine lets it go at its real strike + the piano's limit, whatever the tempo
+            if (capMicros < t.holdCapMicros) t.holdCapMicros = capMicros
         }
+    }
+
+    /**
+     * The melody (M84, [Melody]'s when the file names no melody track): the melody note of each cluster, as the roles
+     * have it, true; every other note false.
+     */
+    fun melody(t: NoteTable, hands: ByteArray?): BooleanArray {
+        val sung = BooleanArray(t.size)
+        val order = order(t)
+        if (order.isEmpty()) return sung
+        for (i in melodyOf(t, order, clusters(t, order), hands)) if (i != NONE) sung[i] = true
+        return sung
+    }
+
+    /** The notes [t] shapes, in time order (the table's order is the events'). */
+    private fun order(t: NoteTable): IntArray {
+        var shaped = 0
+        for (i in 0 until t.size) if (t.shapes(i)) shaped++
+        val order = IntArray(shaped)
+        shaped = 0
+        for (i in 0 until t.size) if (t.shapes(i)) order[shaped++] = i
+        return order
+    }
+
+    /**
+     * Each cluster's melody note (the clusters [starts] of [order]): its highest right-hand note, with no hands known its
+     * highest; [NONE] for a cluster of the left hand alone.
+     */
+    private fun melodyOf(t: NoteTable, order: IntArray, starts: IntArray, hands: ByteArray?): IntArray {
+        val split = hands != null && hands.size == t.size
+        val melodyOf = IntArray(starts.size - 1) { NONE }
+        for (c in melodyOf.indices) {
+            var melody = NONE
+            for (p in starts[c] until starts[c + 1]) {
+                val i = order[p]
+                if ((!split || hands!![i] == Hands.RIGHT) && (melody == NONE || t.key[i] > t.key[melody])) melody = i
+            }
+            melodyOf[c] = melody
+        }
+        return melodyOf
     }
 
     /** Where each cluster starts, as positions in [order]; the last entry is the end of the last. */

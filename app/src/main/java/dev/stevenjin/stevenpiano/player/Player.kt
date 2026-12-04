@@ -68,8 +68,9 @@ class PlayablePiece(val id: Long, val title: String, val composer: String, val m
  * Each piece's hands, suggested fingering and chord names are worked out on [compute] as it loads,
  * before it is shown and played; the fingering again when transpose or folding changes the keys played.
  * As it loads, what it sounds is shaped once ([Performance], v1.16 — M44: expression, dynamic range and the quietest
- * note, repeats that keep the rhythm) with the settings and the piano's facts of that moment ([setPerformance],
- * [setPianoFacts]); a change while it plays shapes the next piece. The router's re-strike time is the shorter of the
+ * note, repeats that keep the rhythm; M84: the melody louder, the pedal held by the keys) with the settings, the piano's
+ * facts, the default tempo and the Velocity of that moment ([setPerformance], [setPianoFacts]); a change while it plays
+ * shapes the next piece. The router's re-strike time is the shorter of the
  * one the piece loaded was shaped with and the one the settings give now, so a longer one never thins a piece
  * shaped for a shorter one, and a shorter one counts at once.
  * A piece or a fingering replaced while it is worked out stops at the analyses' next checkpoint, and a
@@ -672,6 +673,7 @@ class Player(
             val fold = _state.value.fold
             val shaping = performance
             val facts = pianoFacts.copy(freeRepeats = profile.minOnsetGapMicros == 0L)
+            val velocity = _state.value.velocityPct
             // The chords while the hands, then the fingering and what the piece sounds are worked out: a long
             // performance takes tens of milliseconds for each on a phone.
             val worked = withContext(compute) {
@@ -679,7 +681,7 @@ class Player(
                     val chords = async { chordsOf(midi, checkpoint()) }
                     val hands = handsOf(midi, checkpoint())
                     val fingers = fingersOf(midi.notes, hands, transpose, fold, checkpoint())
-                    val played = performed(midi, hands, shaping, facts, checkpoint())
+                    val played = performed(midi, hands, shaping, facts, tempo, velocity, checkpoint())
                     Worked(hands, fingers, chords.await(), played)
                 }
             }
@@ -713,7 +715,8 @@ class Player(
             val played = worked.played
             loaded(if (facts.freeRepeats) Long.MAX_VALUE else Performance.restrikeMs(shaping, facts) * MICROS_PER_MS)
             scheduler.submit { now ->
-                engine.load(played, now)
+                engine.load(played.piece, now, played.ceiling)   // M84: the notes held on let go in real time at the piano's limit
+                engine.timing.kind = played.entry.words   // M88: the run's timing line says how the piece was made
                 loadedId = id
                 engine.setTempo(tempo, now)
                 if (start) engine.play(now, preRoll)
@@ -739,20 +742,29 @@ class Player(
 
     /**
      * What [midi] sounds as [settings] and [facts] shape it ([Performance]; its notes, which the roll and the score draw,
-     * stay the file's); the file as it is if shaping fails: a way of playing must never stop a piece from playing.
+     * stay the file's), starting at [tempoPct] through the router's [velocityPct], with the real-time limit of the notes
+     * its pedal holds (M84); the file as it is if shaping fails: a way of playing must never stop a piece from playing.
      */
-    private fun performed(midi: MidiPiece, hands: ByteArray, settings: PerformanceSettings, facts: PianoFacts, checkpoint: () -> Unit): MidiPiece = try {
-        Performance.shape(midi, hands.takeIf { it.size == midi.notes.size }, settings, facts, checkpoint)
+    private fun performed(
+        midi: MidiPiece,
+        hands: ByteArray,
+        settings: PerformanceSettings,
+        facts: PianoFacts,
+        tempoPct: Int,
+        velocityPct: Int,
+        checkpoint: () -> Unit,
+    ): Performed = try {
+        Performance.perform(midi, hands.takeIf { it.size == midi.notes.size }, settings, facts, checkpoint, tempoPct, velocityPct)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        midi
+        Performed(midi)
     } catch (e: OutOfMemoryError) {
-        midi
+        Performed(midi)
     }
 
     /** What a piece's load works out off the main thread: the hands, the fingering, the chords, and what it sounds. */
-    private class Worked(val hands: ByteArray, val fingers: ByteArray, val chords: ChordTrack, val played: MidiPiece)
+    private class Worked(val hands: ByteArray, val fingers: ByteArray, val chords: ChordTrack, val played: Performed)
 
     /** The suggested fingering on the keys played at [transpose] and [fold]; none without hands or if it fails. */
     private fun fingersOf(notes: NoteList, hands: ByteArray, transpose: Int, fold: Boolean, checkpoint: () -> Unit): ByteArray {
@@ -948,13 +960,13 @@ class Player(
     companion object {
         /**
          * A run's timing for the link's trail: how many events went out, the latest after its time, and
-         * where in the piece that was ("at 1:23.4", so it can be set beside the log's other lines). No
-         * title, no name.
+         * where in the piece that was ("at 1:23.4", so it can be set beside the log's other lines); M88: and how the
+         * piece's notes are timed ("; on the grid", "; played"), when known. No title, no name.
          */
         fun timingLine(run: PlaybackTiming.Run): String {
             val tenths = run.latestAtMicros.coerceAtLeast(0) / 100_000
             val at = String.format(Locale.ROOT, "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
-            return "Timing: ${run.events} events, the latest ${run.latestMicros / 1_000} ms after its time, at $at"
+            return "Timing: ${run.events} events, the latest ${run.latestMicros / 1_000} ms after its time, at $at" + (run.kind?.let { "; $it" } ?: "")
         }
 
         /** A Live session's figures (v1.11 — M29): "Live: 412 notes, 2 ms median and 9 ms at most from the keyboard to the piano's queue". */

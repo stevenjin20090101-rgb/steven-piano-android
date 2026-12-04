@@ -22,7 +22,7 @@ const NOTES = {
   velocityPct: 'Plays every piece louder or softer',
   dynamicRange: 'How far soft and loud notes spread apart',
   velocityFloor: 'Softer notes are raised to this, so they still strike',
-  expression: 'Shapes loudness and timing as a pianist would',
+  expression: 'Shapes typed-in files like a pianist; recordings as played',
   restrikeMs: 'The least time between two strikes of one key',
   foldOutOfRange: 'Moves notes the piano lacks into its range',
   skipDrumChannel: 'Skips the drum part of a file',

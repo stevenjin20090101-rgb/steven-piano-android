@@ -121,6 +121,10 @@ data class PianoSettings(
     val expression: ExpressionLevel = ExpressionLevel.LIGHT,
     /** The least time between two strikes of one key, ms: 0 is Auto (the piano's own), else 60–250 in tens (Re-strike time). */
     val restrikeMs: Int = Performance.AUTO,
+    /** M84: the melody louder, everything else the background (Melody louder); the tablet's own, on at first. */
+    val melodyLouder: Boolean = true,
+    /** M84: a piano without a pedal holds the keys for the piece's pedal (Hold notes for the pedal); the tablet's own, on at first. */
+    val pedalHold: Boolean = true,
     /**
      * Now playing's split on wide frames (v1.12 — M31a): the score's share of the room it shares with the notes,
      * stacked (medium widths) and side by side (expanded), each remembered; 0 hides the score, 1 the notes; null:
@@ -253,8 +257,9 @@ data class PianoSettings(
     /** Channel [key]'s volume: the person's, else 70 %. */
     fun channelVolume(key: String): Int = channelVolumes[key] ?: DEFAULT_CHANNEL_VOLUME
 
-    /** The four that shape how a piece is played (v1.16 — M44), as the player takes them. */
-    val performance: PerformanceSettings get() = PerformanceSettings(dynamicRange, velocityFloor, expression, restrikeMs)
+    /** The ones that shape how a piece is played (v1.16 — M44; M84 the melody and the pedal), as the player takes them. */
+    val performance: PerformanceSettings
+        get() = PerformanceSettings(dynamicRange, velocityFloor, expression, restrikeMs, melodyLouder, pedalHold)
 
     /** Enrolled with a relay: an address, a piano's id and a secret kept. */
     val cloudEnrolled: Boolean get() = cloudHost != null && cloudPianoId != null && cloudSecretSet
@@ -314,6 +319,12 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     /** The re-strike time: 0 (or below) is Auto; anything else is held to 60–250 ms in tens. */
     suspend fun setRestrike(ms: Int) = edit { it[RESTRIKE_MS] = PlaybackLimits.restrikeMs(ms) }
+
+    /** M84: Melody louder. */
+    suspend fun setMelodyLouder(on: Boolean) = edit { it[MELODY_LOUDER] = on }
+
+    /** M84: Hold notes for the pedal. */
+    suspend fun setPedalHold(on: Boolean) = edit { it[PEDAL_HOLD] = on }
 
     /** Now playing's split for one arrangement (v1.12 — M31a): [stacked] or side by side, held to 0-1; a share that is not a number is refused. */
     suspend fun setNotesSplit(stacked: Boolean, share: Float) {
@@ -598,6 +609,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             velocityFloor = (this[VELOCITY_FLOOR] ?: defaults.velocityFloor).coerceIn(PlaybackLimits.VelocityFloor),
             expression = ExpressionLevel.entries.firstOrNull { it.name == this[EXPRESSION] } ?: defaults.expression,
             restrikeMs = PlaybackLimits.restrikeMs(this[RESTRIKE_MS] ?: defaults.restrikeMs),
+            melodyLouder = this[MELODY_LOUDER] ?: defaults.melodyLouder,
+            pedalHold = this[PEDAL_HOLD] ?: defaults.pedalHold,
             notesSplitStacked = this[NOTES_SPLIT_STACKED].asShare(),
             notesSplitSide = this[NOTES_SPLIT_SIDE].asShare(),
             notesArtOnly = this[NOTES_ART_ONLY] ?: defaults.notesArtOnly,
@@ -664,6 +677,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val VELOCITY_FLOOR = intPreferencesKey("velocityFloor")
         val EXPRESSION = stringPreferencesKey("expression")
         val RESTRIKE_MS = intPreferencesKey("restrikeMs")
+        val MELODY_LOUDER = booleanPreferencesKey("melodyLouder")
+        val PEDAL_HOLD = booleanPreferencesKey("pedalHold")
         val NOTES_SPLIT_STACKED = floatPreferencesKey("notesSplitStacked")
         val NOTES_SPLIT_SIDE = floatPreferencesKey("notesSplitSide")
         val NOTES_ART_ONLY = booleanPreferencesKey("notesArtOnly")

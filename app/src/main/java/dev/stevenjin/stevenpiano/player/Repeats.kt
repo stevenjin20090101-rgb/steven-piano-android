@@ -19,7 +19,8 @@ package dev.stevenjin.stevenpiano.player
  * 1. **Repeats faster than T**: the first is kept, then each that comes at least T after the last kept (a millisecond's
  *    rounding allowed): of a steady run that is the first and every n-th, n = ⌈T / period⌉. A kept note gains
  *    [BONUS] velocity for each note it stands for, [MAX_BONUS] at most (127 at most): the pulse stays and nothing piles
- *    up at the piano. It sounds as long as the longest of them.
+ *    up at the piano. It sounds as long as the longest of them, but what the pedal held of them ([PedalHold], M84) no
+ *    longer than the pedal's limit from its own strike ([NoteTable.reachInto]).
  * 2. **Each strike lands**: a kept note ends at the earliest of its own end and the next kept onset of its key less G,
  *    so the key is up in time; never shorter than [MIN_NOTE_MICROS] for that (the next strike then waits at the piano
  *    for G anyway), never past that onset.
@@ -61,7 +62,8 @@ internal object Repeats {
                 } else {
                     t.kept[i] = false
                     standsFor[last]++
-                    reach[last] = maxOf(reach[last], t.end[i])
+                    reach[last] = maxOf(reach[last], t.reachInto(i, last))   // what the pedal held, within its limit from this strike
+                    if (t.extended[i]) t.extended[last] = true   // and the engine's limit in real time with it
                 }
             }
             var before = NONE

@@ -61,7 +61,7 @@ class PlayerTest {
      */
     @Before
     fun connected() = runBlocking {
-        onMain { player.setPerformance(PerformanceSettings(expression = ExpressionLevel.OFF, velocityFloor = 1)) }
+        onMain { player.setPerformance(PerformanceSettings(expression = ExpressionLevel.OFF, velocityFloor = 1, melodyLouder = false)) }
         withTimeout(2_000) { while (link.messages.size < 2) delay(5) }
         assertEquals(listOf("B0 40 00", "B0 7B 00"), link.messages)
         assertEquals(listOf(true, true), link.sent.map { it.dropPending })
@@ -716,7 +716,7 @@ class PlayerTest {
         delay(200)   // the new player's own stop sequence, as it sees the link
         link.clear()
         onMain {
-            gated.setPerformance(PerformanceSettings(expression = ExpressionLevel.OFF, velocityFloor = 1))
+            gated.setPerformance(PerformanceSettings(expression = ExpressionLevel.OFF, velocityFloor = 1, melodyLouder = false))
             gated.play(1, listOf(1, 2))
             gated.playAll(listOf(2, 1))
             gated.playAll(listOf(1), channel = "calm")
