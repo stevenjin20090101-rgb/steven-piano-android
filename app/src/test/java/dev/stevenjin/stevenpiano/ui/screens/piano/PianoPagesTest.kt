@@ -26,7 +26,8 @@ class PianoPagesTest {
     fun `every piano setting sits on one page, in one section, in the design's order`() {
         val expected = listOf(
             PianoSection.Loudness to listOf("fullpower", "volume"),
-            PianoSection.Steps to listOf("velsteps"),   // M83: only on a piano that says !stepsproto=1
+            // M83: only on a piano that says !stepsproto=1; M87: 2.1.7's four only while the piano lists them
+            PianoSection.Steps to listOf("velsteps", "velsmooth", "strikecomp", "holdpwm", "holdafter"),
             PianoSection.Touch to listOf("velcurve", "velmult", "min", "minblack", "max", "keyforce_white", "keyforce_black"),
             PianoSection.Timing to listOf("humanvel", "humantime", "burstgap", "burstboost", "minstrike", "isostrike", "isogap", "gap", "hold", "restrike"),
             PianoSection.Release to listOf("softrelease", "releasepwm", "releasems"),

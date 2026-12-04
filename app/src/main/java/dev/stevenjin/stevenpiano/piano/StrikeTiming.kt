@@ -10,16 +10,17 @@
 package dev.stevenjin.stevenpiano.piano
 
 /**
- * Playing like a pianist (M87, piano firmware 2.1.7; `~/.claude/plans/pianist-firmware-2.1.7-brief.md`), as the app speaks
- * it, in one place: the four saved switches, the live-only bypass, the facts, and what the lag in force is. Every word of
- * the firmware's this reads is here, so the final reply wording, when it comes, changes this file alone. Pure.
+ * Playing like a pianist (M87, piano firmware 2.1.7; `firmware/docs/BLE_SETTINGS.md` › "Playing like a pianist (2.1.7)"),
+ * as the app speaks it, in one place: the four saved switches, the live-only bypass, the facts, and what the lag in force
+ * is. The app reads only `name=value` lines and the facts here; no success reply is parsed (none carries a refusal's
+ * words), so the firmware's wording changes nothing else. Pure.
  *
  * - `velsmooth 0|1`: a calibrated key's loudness runs smoothly through its `steptable` points instead of snapping.
  * - `strikecomp 0|1` (Notes on time) with per-key `stepdelay` rows from the bench: every note is delayed by a lag L minus
  *   its own strike delay, so soft and loud notes sound together. In force only with `strikecomp=1`, `fullpower=0`,
- *   `velsteps` ≥ 2, at least one delay row, and no bypass; then `!strikelag` says L (0..150 ms), else 0.
+ *   `velsteps` 2..8, at least one delay row, and no bypass; then `!strikelag` says L (0..150 ms), else 0.
  * - `holdpwm 0|200..4095`, `holdafter 20..500`: less current once the key is down. Off until the bench has watched the
- *   I²C errors with it on.
+ *   I²C errors with it on: the app never sends it but for a person's own change on the page.
  * - `strikebypass 0|1` (live only, never saved, 0 at boot, ending with the link that set it; the last writer owns it):
  *   while 1, nothing is deferred and `!strikelag` reads 0. The tablet holds it at 1 while live play or the key test needs
  *   notes on the instant ([StrikeBypassKeeper]); never a row of the table, never on the web panel (as `ledrest`).

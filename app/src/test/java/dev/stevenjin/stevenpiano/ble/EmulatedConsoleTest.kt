@@ -200,10 +200,16 @@ class EmulatedConsoleTest {
             listOf("velsmooth=0", "strikecomp=0", "holdpwm=0", "holdafter=80", "strikebypass=0"),
             dump.subList(velsteps + 1, velsteps + 6),
         )
-        // The refusals, in the brief's words.
+        // Replies and refusals word for word (BLE_SETTINGS.md › "Playing like a pianist (2.1.7)").
+        assertEquals(listOf("  velsmooth out of range (0 or 1)"), console.handle("velsmooth 2"))
+        assertEquals(listOf("  velsmooth = 1: loudness slides between a key's steps (shows with fullpower 0 and velsteps 2..8)"), console.handle("velsmooth 1"))
         assertEquals(listOf("  holdpwm out of range (0 or 200..4095)"), console.handle("holdpwm 199"))
+        assertEquals(listOf("  holdpwm = 900: a key struck harder drops to it 80 ms after the strike (shows once fullpower is 0)"), console.handle("holdpwm 900"))
+        assertEquals(listOf("  holdpwm = 0: a struck key stays at its strike level"), console.handle("holdpwm 0"))
         assertEquals(listOf("  holdafter out of range (20..500 ms)"), console.handle("holdafter 19"))
+        assertEquals(listOf("  holdafter = 80 ms (holdpwm is 0: no drop)"), console.handle("holdafter 80"))
         assertEquals(listOf("  usage: strikebypass 0|1"), console.handle("strikebypass on"))
+        assertEquals(listOf("  strikecomp out of range (0 or 1)"), console.handle("strikecomp 3"))
         // stepdelay: one delay per step of the key's steptable row, which must be there.
         assertEquals(listOf("  stepdelay refused: key 60 has no steptable row of that length"), console.handle("stepdelay 60 62 48"))
         console.handle("steptable 60 1800 2400 3000 4095")
@@ -214,15 +220,17 @@ class EmulatedConsoleTest {
         assertEquals(listOf("!delaykeys=1"), console.handle("get !delaykeys"))
         // The lag: only with strikecomp=1, Full power off, the steps on and no bypass.
         assertEquals("strikecomp off, Full power on", listOf("!strikelag=0"), console.handle("get !strikelag"))
-        console.handle("strikecomp 1")
+        assertEquals(listOf("  strikecomp = 1 (not in force: needs fullpower 0, velsteps 2..8 and a stepdelay row)"), console.handle("strikecomp 1"))
         assertEquals("Full power still on", listOf("!strikelag=0"), console.handle("get !strikelag"))
         console.handle("fullpower 0")
         assertEquals(listOf("!strikelag=62"), console.handle("get !strikelag"))
+        assertEquals(listOf("  strikecomp = 1: every note waits 62 ms less its strike delay"), console.handle("strikecomp 1"))
         console.handle("velsteps 0")
         assertEquals("the smooth curve", listOf("!strikelag=0"), console.handle("get !strikelag"))
         console.handle("velsteps 5")
-        console.handle("strikebypass 1")
+        assertEquals(listOf("  strike bypass = 1 (live only, never saved; ends with this Bluetooth link)"), console.handle("strikebypass 1"))
         assertEquals("bypassed", listOf("!strikelag=0"), console.handle("get !strikelag"))
+        assertEquals(listOf("  strikecomp = 1 (not in force: needs fullpower 0, velsteps 2..8 and a stepdelay row; strikebypass is 1)"), console.handle("strikecomp 1"))
         console.linkDropped()
         assertEquals("the bypass ends with the link that set it", listOf("strikebypass=0"), console.handle("get strikebypass"))
         assertEquals(listOf("!strikelag=62"), console.handle("get !strikelag"))
@@ -235,6 +243,8 @@ class EmulatedConsoleTest {
         assertEquals(listOf("!strikelag=62"), console.handle("get !strikelag"))
         console.handle("steptable clear")
         assertEquals(listOf("!delaykeys=0"), console.handle("get !delaykeys"))
+        assertEquals(listOf("  stepdelay cleared: no key has strike delays"), console.handle("stepdelay clear"))
+        assertEquals(listOf("  strikecomp = 0: every note goes at once"), console.handle("strikecomp 0"))
         assertEquals(listOf("!strikelag=0"), console.handle("get !strikelag"))
         // 2.1.6 and earlier: none of it.
         val older = EmulatedConsole(pianist = false)
