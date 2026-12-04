@@ -140,7 +140,13 @@ on the tablet*). Made by Steven Jin. Version 1.48.
   third) note played a touch louder (**Re-strike time**, Auto: the piano's own
   repeat period). With Full power on (Sound and touch) every note strikes at
   full strength: turn it off to hear dynamics. A change counts from the next
-  piece.
+  piece. From 1.49 Expression's timing (the melody ahead, chords rolled, breaths, a phrase's last note held) and a
+  **legato** overlap (25 ms at Light, 40 at Full, where the file leaves a small gap in its melody) are only for files whose
+  notes sit on the grid (typed or sequenced in); a recording of a person playing (MAESTRO and the like) keeps its own
+  timing. **Melody louder** (on by default) puts the melody in the top loudness steps and the rest below it; **Hold notes
+  for the pedal** (on by default, on a piano with no pedal fitted) holds a note through the file's pedal marks instead,
+  at most 10 keys at once. Every note held longer (pedal, legato, a phrase's end) is let go 0.1 s before the piano's own
+  hold limit, in real time, even with the tempo slowed.
 - **The mini player**: on a phone, whatever is playing sits above the tab bar
   with its portrait, title and composer, play/pause and next; tap it for Now
   playing.
@@ -271,7 +277,13 @@ on the tablet*). Made by Steven Jin. Version 1.48.
   **Loudness steps** (Steven: "distinct notes of soft and hard"): how many keys are calibrated, **Find the loudness steps**
   (the kiosk PIN, then a confirm; in a quiet room, about 12 minutes, the piano strikes every key softly to hard while the
   tablet listens in that key's own pitch, so a solenoid's click alone never counts, and picks each key's steps at least 4 dB apart, up to 8; stopped partway, nothing changes; at the end it
-  writes them, turns Full power off and saves) and **Steps** (Smooth, or 2 to 8). After it, Full power is off, the stock:
+  writes them, turns Full power off and saves) and **Steps** (Smooth, or 2 to 8). From 1.49, with piano firmware 2.1.7:
+  **Smooth between steps** (loudness glides through each key's measured steps instead of snapping), **Notes on time**
+  (soft and loud notes sound together: every note waits the lag less its own strike delay, which a bench test measures;
+  its line says the lag, e.g. "Notes sound 62 ms after they're sent", or why it does nothing yet; Now playing, its key
+  strip and the power watches follow the lag, and the Keys tab and the key test switch it off for this tablet while they
+  run) and **Lighter hold** (less current once a key is down; keep off until the bench has watched the I²C errors with it
+  on). Running the calibration again clears the bench's timing, and its result says so. After it, Full power is off, the stock:
   switched on, every note strikes at full strength and overrides the steps, and presets and the volume never change it; under
   **Fine tuning** (folded until you open it) the velocity curve, the strike floors
   and ceiling (with a strike test), the key-force readings, timing, release (soft release, only on piano firmware before

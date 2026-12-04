@@ -348,3 +348,23 @@ The emulated piano speaks 2.1.6; `adb shell setprop debug.stevenpiano.stuckboard
 ## The release: 1.48 (versionCode 59)
 
 Sort the song list by Popular, Hardest, Most keys at once or Recently played, with a Disney section. Find the loudness steps: a 12-minute listening calibration that gives each key clearly different soft-to-loud steps (needs piano firmware 2.1.5). A power board whose address switch is stuck can be ticked to work at its other address, on that piano only (needs firmware 2.1.6).
+
+# v1.49 — M84, M87, M88: playing like a pianist (firmware 2.1.7)
+
+**M84** (`player/PedalHold.kt`, `Melody.kt`): with `pedalon=0` a note released inside a pedal-down stretch is held to the
+pedal's up, at most 10 keys held by the pedal, let go before a re-strike of its key; the melody (a melody/right-hand track
+by name, else each cluster's top) in the top two loudness bands and the rest at least two under it (2.1.5's band maths and
+flurry rule, `velsteps`/`velmult`/`volume` from dump). Every note the pipeline lengthens (pedal, legato, phrase-end hold) is
+marked, and `PlaybackEngine` lets it go at its real strike + `hold` − 100 ms whatever the tempo (`HeldCeiling`).
+**M88**: a file is "on the grid" when 95 % of its onsets sit on a 32nd or sixteenth-triplet grid (MAESTRO 0/150, Mutopia
+111/111, piano-midi.de 137/150); only then Expression's timing and the legato overlap (25/40 ms, gaps under an eighth of a
+beat and 120 ms, never into its own key, never past the limit, not on a pedal-held note). The timing log line ends "; on
+the grid" or "; played".
+**M87** (firmware 2.1.7: `velsmooth`, `strikecomp`, `holdpwm`, `holdafter`, `strikebypass`, `stepdelay`; facts `!compproto`,
+`!strikelag`, `!delaykeys`): the four rows show while the dump lists them; writing `strikecomp`/`velsteps`/`fullpower`/
+`strikebypass` re-reads `!strikelag`. With L = `!strikelag` > 0: Now playing (roll, falling notes, score, scrubber, the key
+strip via `HeardKeys`, the panel's roll) draws at the position − L; `HeldKeys` counts each note from its note-on to its
+note-off + L (the averaging window is never widened); the Keys tab and the key test/safety sweep hold `strikebypass 1` (a
+temporary write, sent again at each connection). `PowerHost.pedalDown` counts only with `pedalon=1` (unknown: not counted).
+The app never sends `holdpwm` unless a person changes it. Emulator: `debug.stevenpiano.strikelag <ms>` seeds key 60's delay
+row; `debug.stevenpiano.pianist none` makes a 2.1.6 piano.

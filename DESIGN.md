@@ -419,3 +419,12 @@ Sound and touch gains **Loudness steps** on a piano with firmware 2.1.5: a statu
 **Steps**. The calibration is a full-screen card as the safety check's: the key and its number, the time left, a keyboard filling
 in octave by octave, Stop; the microphone's banner says "finding the loudness steps". The result lists keys by their number of
 steps, the keys not calibrated in amber (attention), and OK.
+
+# v1.49 — playing like a pianist
+
+Playback gains **Melody louder** and **Hold notes for the pedal** (switches, each with its line); Expression's line says it
+shapes typed-in files like a pianist and leaves recordings as played. Sound and touch's Loudness steps gains **Smooth between
+steps**, **Notes on time** (its line carries the lag) and **Lighter hold** with **Hold after** under it while on, each only on
+a piano that reports it. With a lag, everything Now playing draws (the roll, the falling notes, the score and the lit keys)
+moves by it, so the picture matches the sound and the piano's own LEDs. The Fine tuning row names only sections with a row
+showing.
