@@ -200,5 +200,35 @@ class PedalHoldTest {
         // The music's own long note is not the pedal's: it ends where the slowed piece ends it.
         assertEquals(unlimited.single { it.key == 40 }, limited.single { it.key == 40 })
     }
+
+    @Test
+    fun `Expression's phrase-end hold is under the same limit - never past it from the strike, and in real time slowed mid-way`() {
+        // Two phrases on the grid: the first ends on a note of 1.8 s, which the phrase's end holds on 20 % (40 % at Full).
+        val piece = piece {
+            for ((k, key) in listOf(60, 62, 64).withIndex()) note(k * 500L, key, 450)
+            note(1_500, 65, 1_800)
+            for ((k, key) in listOf(67, 69, 71, 72).withIndex()) note(4_500 + k * 500L, key, 450)
+        }
+        for ((level, hold) in listOf(ExpressionLevel.LIGHT to 2_000, ExpressionLevel.FULL to 2_000, ExpressionLevel.FULL to 4_000, ExpressionLevel.LIGHT to 1_000)) {
+            val settings = RepeatsOnly.copy(expression = level)
+            val performed = Performance.perform(piece, null, settings, PianoFacts(holdMs = hold))
+            val end = performed.piece.sounded().single { it.key == 65 }
+            if (hold == 1_000) {
+                assertEquals("$level: the music's own note, longer than the limit, left as it is", 3_300 * MS, end.off)
+                continue
+            }
+            assertTrue("$level, hold $hold: $end within ${hold - 100} ms of its strike", end.off - end.on <= (hold - 100) * MS)
+            if (hold == 2_000) assertEquals("$level: held on to the limit", 1_900 * MS, end.off - end.on)
+            if (hold == 4_000) assertTrue("$level: held on within a wider limit", end.off > 3_300 * MS)
+            val ceiling = requireNotNull(performed.ceiling) { "$level, hold $hold: the phrase's end held on: a limit" }
+            assertEquals((hold - 100) * NANOS_PER_MS, ceiling.nanos)
+            // Slowed to the slowest tempo mid-way: let go at the limit in real time (unmarked, 7.2 s and more).
+            val heard = heardSlowed(performed.piece, ceiling).single { it.key == 65 }
+            assertTrue("$level, hold $hold: $heard", heard.offNanos - heard.onNanos <= (hold - 100) * NANOS_PER_MS)
+        }
+        // A piano that doesn't say its hold: no phrase-end hold.
+        val unsaid = Performance.shape(piece, null, RepeatsOnly.copy(expression = ExpressionLevel.FULL), PianoFacts()).sounded()
+        assertEquals(3_300 * MS, unsaid.single { it.key == 65 }.off)
+    }
 }
 

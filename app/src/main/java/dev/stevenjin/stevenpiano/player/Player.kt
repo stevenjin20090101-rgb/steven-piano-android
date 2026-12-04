@@ -961,7 +961,7 @@ class Player(
         /**
          * A run's timing for the link's trail: how many events went out, the latest after its time, and
          * where in the piece that was ("at 1:23.4", so it can be set beside the log's other lines); M88: and how the
-         * piece was made ("; typed in", "; played"), when known. No title, no name.
+         * piece's notes are timed ("; on the grid", "; played"), when known. No title, no name.
          */
         fun timingLine(run: PlaybackTiming.Run): String {
             val tenths = run.latestAtMicros.coerceAtLeast(0) / 100_000

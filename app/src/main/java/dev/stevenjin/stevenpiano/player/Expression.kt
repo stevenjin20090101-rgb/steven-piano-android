@@ -35,11 +35,11 @@ import kotlin.math.sqrt
  * - **Repeated chords**: of identical chords in a row, the second (the fourth …) × 0.96, then back.
  * - **The file's own dynamics**: the factors' full effect on a flat file (velocities' standard deviation under 6), 30 %
  *   of it from 20 up, in proportion between.
- * - **Timing, never accumulating** (M88: only on a typed-in file, [StepEntry]; a played one keeps its own): a cluster's melody note starts 8 ms before the cluster's time, the others stay; a
+ * - **Timing, never accumulating** (M88: only on a file on the grid, [StepEntry]; a played one keeps its own): a cluster's melody note starts 8 ms before the cluster's time, the others stay; a
  *   cluster of three or more notes within 10 ms rolls from the bottom over 12 ms, its top note on the beat (the roll
  *   takes the lead's place); the first note of a phrase after a rest starts 15 ms late (at most half its length) and ends
  *   where it ended; the last note of a phrase holds up to 20 % longer, never past its key's next onset less the release
- *   gap of [Repeats], nor past the piece's last event.
+ *   gap of [Repeats], nor past the piece's last event, nor (M88) past the piano's limit from its strike.
  * - **Bounds**: velocities 1–127; no note added or taken away; no onset more than [MAX_SHIFT_MICROS] from the file's,
  *   none before the note before it on its channel and key lets go, none past its own end; the pedal's times and the
  *   piece's length unchanged.
@@ -79,8 +79,19 @@ internal object Expression {
     /**
      * Shapes [t] in place at [level]; [hands] one per note, or none; [releaseGapMicros] is what a key must be up before it
      * strikes again. [timing] false (M88: a played file, [StepEntry]): the loudness alone, every onset and end as it was.
+     * [capMicros] (M88): the phrase-end hold lets a note go this long after its strike at the latest, the piano's limit as
+     * the pedal's ([PedalHold.capMicros]), and marks it for the engine's real-time limit ([NoteTable.extended]); 0 or
+     * less, no phrase-end hold (a piano that doesn't say its hold).
      */
-    fun shape(t: NoteTable, hands: ByteArray?, piece: MidiPiece, level: ExpressionLevel, releaseGapMicros: Long, timing: Boolean = true) {
+    fun shape(
+        t: NoteTable,
+        hands: ByteArray?,
+        piece: MidiPiece,
+        level: ExpressionLevel,
+        releaseGapMicros: Long,
+        timing: Boolean = true,
+        capMicros: Long = Long.MAX_VALUE,
+    ) {
         if (level == ExpressionLevel.OFF) return
         val full = level == ExpressionLevel.FULL
         val scale = if (full) 2.0 else 1.0
@@ -195,7 +206,8 @@ internal object Expression {
             letGo[held] = t.fileEnd[i]
         }
 
-        // The last note of each phrase holds on, up to its key's next onset less the release gap.
+        // The last note of each phrase holds on, up to its key's next onset less the release gap, within the piano's limit.
+        if (capMicros <= 0L) return
         val groups = t.keyGroups()
         val next = IntArray(t.size) { NONE }
         for (k in 0 until NoteTable.KEYS) for (j in groups.starts[k] until groups.starts[k + 1] - 1) next[groups.notes[j]] = groups.notes[j + 1]
@@ -203,9 +215,14 @@ internal object Expression {
         for (i in hold) {
             val length = t.fileEnd[i] - t.fileOnset[i]
             if (length <= 0L) continue
-            var until = minOf(t.fileEnd[i] + (length * longer).roundToLong(), t.lastMicros)
+            val limit = if (capMicros > Long.MAX_VALUE - t.onset[i]) Long.MAX_VALUE else t.onset[i] + capMicros
+            var until = minOf(t.fileEnd[i] + (length * longer).roundToLong(), t.lastMicros, limit)
             if (next[i] != NONE) until = minOf(until, t.onset[next[i]] - releaseGapMicros)
-            if (until > t.end[i]) t.end[i] = until
+            if (until <= t.end[i]) continue
+            if (t.heldFrom[i] == NoteTable.NOT_HELD) t.heldFrom[i] = t.end[i]
+            t.end[i] = until
+            t.extended[i] = true   // M88: the engine lets it go at its real strike + the piano's limit, whatever the tempo
+            if (capMicros < t.holdCapMicros) t.holdCapMicros = capMicros
         }
     }
 

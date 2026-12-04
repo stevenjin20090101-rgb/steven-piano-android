@@ -424,7 +424,7 @@ class PlaybackEngine(private val sink: MidiSink, val router: NoteRouter = NoteRo
 class PlaybackTiming {
     /**
      * One run: [events] sent, the latest [latestMicros] after its time, that batch due at [latestAtMicros] of the piece;
-     * M88: [kind], how its piece was made ([Entry.words]: typed in, or played), when the player said.
+     * M88: [kind], how its piece was made ([Entry.words]: on the grid, or played), when the player said.
      */
     data class Run(val events: Int, val latestMicros: Long, val latestAtMicros: Long = 0L, val kind: String? = null)
 

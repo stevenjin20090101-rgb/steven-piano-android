@@ -12,8 +12,8 @@ package dev.stevenjin.stevenpiano.player
 import dev.stevenjin.stevenpiano.midi.MidiPiece
 
 /**
- * Legato where a typed-in file leaves gaps (M88), with Expression in [Performance], after the pedal held by the keys
- * ([PedalHold]) and before [Repeats], whose spacing applies to it. Only on a file [StepEntry] finds typed in; Expression
+ * Legato where a file on the grid leaves gaps (M88), with Expression in [Performance], after the pedal held by the keys
+ * ([PedalHold]) and before [Repeats], whose spacing applies to it. Only on a file [StepEntry] finds on the grid; Expression
  * Light or Full ([LIGHT_OVERLAP_MICROS], [FULL_OVERLAP_MICROS]), never Off.
  *
  * A melody note (the melody of [Melody.sung], as Melody louder and Expression's roles have it) followed by the next
@@ -25,7 +25,7 @@ import dev.stevenjin.stevenpiano.midi.MidiPiece
  * - past the piano's limit: [capMicros] from its strike, as the pedal's ([PedalHold.capMicros]); the [PlaybackEngine]
  *   lets it go at its real strike + the piano's `hold` less [PedalHold.MARGIN_MS] whatever the tempo, as it does the
  *   pedal's ([NoteTable.extended]);
- * - when the pedal holds it already, nor past the piece's last event.
+ * - when the pedal (or Expression's phrase-end hold) holds it on already, nor past the piece's last event.
  *
  * Nothing else changes: no onset, velocity or pedal event moves, and a note only ever ends later than it did.
  */
@@ -82,7 +82,7 @@ internal object Legato {
             val most = minOf(beat / BEAT_SHARE, MOST_GAP_MICROS)
             for (q in starts[c] until from) {
                 val i = melody[q]
-                if (t.heldFrom[i] != NoteTable.NOT_HELD) continue   // the pedal holds it
+                if (t.heldFrom[i] != NoteTable.NOT_HELD) continue   // the pedal, or the phrase's end, holds it on
                 val gap = fileNext - t.fileEnd[i]
                 if (gap < 0L || gap >= most) continue
                 var restrike = false

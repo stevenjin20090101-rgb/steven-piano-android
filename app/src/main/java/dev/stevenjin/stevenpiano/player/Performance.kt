@@ -93,7 +93,7 @@ data class PianoFacts(
 /**
  * How a piece is played (DESIGN.md › v1.16 — M44): one pure pre-pass over the events a piece sends to the instrument,
  * run once as the piece loads, after its hands are known. In order: (a) [Expression], (b) [Dynamics] with the melody's
- * loudness ([Melody], M84), (c) the pedal held by the keys ([PedalHold], M84), then legato on a typed-in file ([Legato],
+ * loudness ([Melody], M84), (c) the pedal held by the keys ([PedalHold], M84), then legato on a file on the grid ([Legato],
  * M88), (d) [Repeats], whose spacing applies to what the pedal and legato hold; then the background kept under its band
  * ([Melody.Landing.settle]). M88: a played file ([StepEntry]) keeps its timing: Expression shapes its loudness alone. It shapes what sounds alone:
  * the notes the roll and the score draw, the hands, the fingering and the chords stay the file's, and so do the pedal's
@@ -135,7 +135,7 @@ object Performance {
     /**
      * [shape]'s piece, and (M84) the notes the pedal or legato holds on, which the engine lets go at their real strike +
      * the piano's `hold` less [PedalHold.MARGIN_MS] whatever the tempo then ([HeldCeiling]; none when nothing is held on),
-     * and (M88) whether it was typed in or played.
+     * and (M88) whether its notes are on the grid or played.
      */
     fun perform(
         piece: MidiPiece,
@@ -148,27 +148,27 @@ object Performance {
     ): Performed {
         val notes = NoteTable.read(piece.events) ?: return Performed(piece)
         val entry = StepEntry.of(notes, piece)
-        val typed = entry == Entry.TYPED
+        val grid = entry == Entry.GRID
         val restrike = restrikeMs(settings, facts) * MICROS_PER_MS
         val gap = Repeats.releaseGapMicros(restrike)
+        val hold = facts.holdMs
+        // How long the phrase's end, the pedal or legato may hold a note from its strike: the piano's limit, none on a MIDI
+        // piano (no watchdog), and nothing held on on a piano that doesn't say its hold.
+        val cap = when {
+            facts.freeRepeats -> Long.MAX_VALUE
+            hold != null -> PedalHold.capMicros(hold, tempoPct)
+            else -> 0L
+        }
         checkpoint()
-        Expression.shape(notes, hands, piece, settings.expression, gap, timing = typed)
+        Expression.shape(notes, hands, piece, settings.expression, gap, timing = grid, capMicros = cap)
         checkpoint()
         Dynamics.shape(notes, settings.dynamicRange, settings.velocityFloor)
         val sung by lazy(LazyThreadSafetyMode.NONE) { Melody.sung(notes, piece, hands) }
         val loudness = if (facts.freeRepeats) Loudness.SMOOTH else facts.loudness   // a MIDI piano has no steps
         val melody = if (settings.melodyLouder) Melody.shape(notes, sung, loudness, settings.velocityFloor, velocityPct) else null
         checkpoint()
-        val hold = facts.holdMs
-        // How long the pedal or legato may hold a note from its strike: the piano's limit, none on a MIDI piano (no
-        // watchdog), and nothing held on a piano that doesn't say its hold.
-        val cap = when {
-            facts.freeRepeats -> Long.MAX_VALUE
-            hold != null -> PedalHold.capMicros(hold, tempoPct)
-            else -> 0L
-        }
         if (!facts.freeRepeats && settings.pedalHold && facts.pedalOn == false && hold != null) PedalHold.shape(notes, piece.events, cap, gap)
-        if (typed && settings.expression != ExpressionLevel.OFF) Legato.shape(notes, piece, sung, settings.expression, cap, gap)
+        if (grid && settings.expression != ExpressionLevel.OFF) Legato.shape(notes, piece, sung, settings.expression, cap, gap)
         if (!facts.freeRepeats) Repeats.shape(notes, restrike)
         melody?.settle(notes)
         checkpoint()
@@ -184,7 +184,7 @@ object Performance {
 
 /**
  * A piece as [Performance] shapes it to be played (M84): its [piece], the [ceiling] of the notes the pedal or legato
- * holds on, or none, and (M88) its [entry], typed in or played ([StepEntry]).
+ * holds on, or none, and (M88) its [entry], on the grid or played ([StepEntry]).
  */
 class Performed(val piece: MidiPiece, val ceiling: HeldCeiling? = null, val entry: Entry = Entry.PLAYED)
 

@@ -17,7 +17,7 @@ import org.junit.Test
 import kotlin.random.Random
 
 /**
- * A typed-in file played like a pianist (M88), piano safety and timing: typed and played files told apart, a played
+ * A file on the grid played like a pianist (M88), piano safety and timing: grid and played files told apart, a played
  * file's timing untouched, legato's overlaps (never into its own key, never past the piano's limit, never over the
  * pedal's), and a whole piece through the pipeline, the router and the engine slowed mid-way.
  */
@@ -41,21 +41,18 @@ class TypedInTest {
     private fun entry(piece: MidiPiece) = StepEntry.of(requireNotNull(NoteTable.read(piece.events)), piece)
 
     @Test
-    fun `typed-in and played files are told apart`() {
-        assertEquals("on the grid, a velocity per part", Entry.TYPED, entry(tune()))
+    fun `files on the grid and played files are told apart, by their timing alone`() {
+        assertEquals("typed in, a velocity per part", Entry.GRID, entry(tune()))
         val triplets = piece {
             for (k in 0L until 24L) note(k * 500 / 3, 60 + (k % 5).toInt(), 150, velocity = 90)   // triplet eighths
             for (k in 0L until 16L) note(4_000 + k * 125 / 2, 72 + (k % 4).toInt(), 50, velocity = 90)   // thirty-seconds
         }
-        assertEquals("triplets and thirty-seconds are on the grid too", Entry.TYPED, entry(triplets))
+        assertEquals("triplets and thirty-seconds are on the grid too", Entry.GRID, entry(triplets))
         val random = Random(88)
         assertEquals("a performance: its own timing and loudness", Entry.PLAYED, entry(tune(Random(88)) { 35 + random.nextInt(70) }))
         assertEquals("played in with flat velocities", Entry.PLAYED, entry(tune(Random(89))))
-        assertEquals("on the grid, its loudness set note by note", Entry.PLAYED, entry(tune { 30 + random.nextInt(80) }))
+        assertEquals("sequenced: on the grid, its loudness set note by note", Entry.GRID, entry(tune { 30 + random.nextInt(80) }))
         assertEquals("too few notes to say", Entry.PLAYED, entry(piece { for (k in 0L until 5L) note(k * 500, 60, 400) }))
-        assertTrue(StepEntry.flat(IntArray(100) { 64 + it % 3 }))
-        assertTrue("one velocity per hand", StepEntry.flat(IntArray(100) { if (it % 3 == 0) 100 else 55 }))
-        assertTrue(!StepEntry.flat(IntArray(100) { 20 + it }))
     }
 
     @Test
@@ -76,10 +73,10 @@ class TypedInTest {
             val on = Performance.shape(played, null, PerformanceSettings(expression = level), facts).sounded()
             assertEquals(off.map { Triple(it.key, it.on, it.off) }, on.map { Triple(it.key, it.on, it.off) })
         }
-        // The same notes typed in: onsets move (the lead, the roll) and some melody notes hold on.
+        // The same notes on the grid: onsets move (the lead, the roll) and some melody notes hold on.
         val typed = tune()
         val performed = Performance.perform(typed, null, RepeatsOnly.copy(expression = ExpressionLevel.LIGHT), FreeRepeats)
-        assertEquals(Entry.TYPED, performed.entry)
+        assertEquals(Entry.GRID, performed.entry)
         val pairs = typed.sounded().zip(performed.piece.sounded())
         assertTrue(pairs.any { (a, b) -> a.on != b.on })
         assertTrue(pairs.any { (a, b) -> b.off > a.off })
@@ -166,7 +163,7 @@ class TypedInTest {
         val facts = PianoFacts(repeatMs = 110, pedalOn = false, holdMs = 2_000)
         val settings = PerformanceSettings()   // Expression Light, Melody louder, Hold notes for the pedal
         val performed = Performance.perform(piece, null, settings, facts)
-        assertEquals(Entry.TYPED, performed.entry)
+        assertEquals(Entry.GRID, performed.entry)
         val ceiling = requireNotNull(performed.ceiling) { "notes held on: a limit" }
         assertEquals(1_900 * NANOS_PER_MS, ceiling.nanos)
         val plain = Performance.shape(piece, null, settings, facts.copy(pedalOn = true))
