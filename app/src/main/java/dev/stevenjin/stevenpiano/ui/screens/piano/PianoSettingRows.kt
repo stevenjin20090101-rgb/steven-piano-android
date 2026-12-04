@@ -186,7 +186,7 @@ fun PianoPageContent(page: PianoPage, report: PianoReport, actions: PianoSetting
         SectionRule()
         DisclosureRow(
             fold.title,
-            value = inside.mapNotNull { it.title }.joinToString(" · "),
+            value = PianoSettings.foldSummary(fold, ready),   // a section with nothing shown (Release on 2.1.4+) left out
             open = fold in actions.openFolds,
             onToggle = { actions.toggleFold(fold) },
             reduced = reduced,

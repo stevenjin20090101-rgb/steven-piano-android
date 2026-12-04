@@ -191,6 +191,7 @@ private fun ColumnScope.PanelPiece(
 ) {
     val playing = state.status == PlaybackStatus.Playing
     val roll = rememberRollClock(player)
+    val heard = rememberHeardKeys(player)   // M87: the strip's keys lit at the sound
     var settle by remember { mutableIntStateOf(0) }
     val frame = rememberFrameNanos(playing, piece.pieceId, settle, roll)
     val starting by remember(roll, frame, playing) { derivedStateOf { playing && roll.positionAt(frame.longValue) < 0L } }
@@ -204,7 +205,7 @@ private fun ColumnScope.PanelPiece(
     val strip: @Composable ColumnScope.() -> Unit = {
         RollStrip(
             piece.notes, state.transpose, state.fold, frame, roll,
-            { player.activeKeysLow }, { player.activeKeysHigh },
+            heard::low, heard::high,
             Modifier.fillMaxSize(),
         )
     }

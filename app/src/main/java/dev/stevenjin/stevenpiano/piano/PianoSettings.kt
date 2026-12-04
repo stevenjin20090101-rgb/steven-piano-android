@@ -338,6 +338,13 @@ object PianoSettings {
     /** [fold]'s sections, in order. */
     fun folded(fold: PianoFold): List<PianoSection> = PianoSection.entries.filter { it.fold == fold }
 
+    /**
+     * What [fold]'s disclosure row says it holds, for [ready] (null: not read yet): its sections' eyebrows, those with at
+     * least one row shown ([listed]), "Touch · Timing · Drive" where 2.1.4 and later hide soft release's Release.
+     */
+    fun foldSummary(fold: PianoFold, ready: PianoState.Ready?): String =
+        folded(fold).filter { section -> rows(section).any { listed(it, ready) } }.mapNotNull { it.title }.joinToString(" · ")
+
     /** What [section] shows, in order: its facts, its settings, and the rows that are not settings where they belong. */
     fun rows(section: PianoSection): List<PianoRow> = rowsBySection.getValue(section)
 

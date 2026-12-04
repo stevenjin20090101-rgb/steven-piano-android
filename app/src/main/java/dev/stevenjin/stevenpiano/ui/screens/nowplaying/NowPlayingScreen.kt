@@ -663,13 +663,14 @@ private fun NoteViews(
     val keyHands = remember(piece.notes, hands, state.transpose, state.fold) {
         hands?.let { KeyHands(piece.notes, it, state.transpose, state.fold) }
     }
+    val heard = rememberHeardKeys(player)   // M87: the strip's keys lit at the sound, as the roll draws them
     val rollCard: @Composable ColumnScope.() -> Unit = {
         NoteCanvas(
             piece.notes, state.transpose, state.fold, plan.rollStyle, frame, roll, Modifier.weight(1f).fillMaxWidth(),
             hands = hands, fingers = fingers, chords = chords,
         )
         HairlineDivider()
-        KeyboardStrip(frame, { player.activeKeysLow }, { player.activeKeysHigh }, hands = keyHands, clock = roll)
+        KeyboardStrip(frame, heard::low, heard::high, hands = keyHands, clock = roll)
     }
     val notes: @Composable (Modifier) -> Unit = { panel -> Panel(panel, rollCard) }
     val score: @Composable (Modifier, Boolean) -> Unit = { panel, strip ->
@@ -692,7 +693,7 @@ private fun NoteViews(
             )
             if (strip) {
                 HairlineDivider()
-                KeyboardStrip(frame, { player.activeKeysLow }, { player.activeKeysHigh }, hands = keyHands, clock = roll)
+                KeyboardStrip(frame, heard::low, heard::high, hands = keyHands, clock = roll)
             }
         }
     }

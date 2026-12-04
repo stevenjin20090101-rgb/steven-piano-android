@@ -209,6 +209,15 @@ class PianoSettingsTableTest {
     }
 
     @Test
+    fun `Fine tuning's summary leaves out a section with nothing shown`() {
+        val old = PianoState.Ready(mapOf("softrelease" to "1", "releasepwm" to "1100", "releasems" to "22"), emptyMap())
+        val new = PianoState.Ready(mapOf("gap" to "30"), emptyMap())
+        assertEquals("2.1.3 and before", "Touch · Timing · Release · Drive", PianoSettings.foldSummary(PianoFold.FineTuning, old))
+        assertEquals("2.1.4: soft release's Release hidden", "Touch · Timing · Drive", PianoSettings.foldSummary(PianoFold.FineTuning, new))
+        assertEquals("Layout · Motion", PianoSettings.foldSummary(PianoFold.StripSetup, new))
+    }
+
+    @Test
     fun `writing what moves the lag reads it again (M87)`() {
         for (name in listOf("strikecomp", "velsteps", "fullpower", "strikebypass")) {
             assertTrue(name, "!strikelag" in PianoSettings.alsoRead[name].orEmpty())
