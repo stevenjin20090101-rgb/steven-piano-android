@@ -283,7 +283,12 @@ on the tablet*). Made by Steven Jin. Version 1.49.
   its line says the lag, e.g. "Notes sound 62 ms after they're sent", or why it does nothing yet; Now playing, its key
   strip and the power watches follow the lag, and the Keys tab and the key test switch it off for this tablet while they
   run) and **Lighter hold** (less current once a key is down; keep off until the bench has watched the I²C errors with it
-  on). Running the calibration again clears the bench's timing, and its result says so. After it, Full power is off, the stock:
+  on). From 1.50, with piano firmware 2.1.8, three more, each off until switched on (PWM switching garbles the boards'
+  I²C, and on 2026-12-05 it crashed the Brooks boards with Full power off): **Full force after the strike** (Off, or 40 to
+  300 ms: a soft note is struck on PWM, then held at full power, so the switching lasts only while the hammer is thrown;
+  100 ms matches the calibration; Lighter hold does nothing meanwhile), **Loudest step at full power** (the top step strikes
+  at full power, not its measured level) and **Board guard** (every write to a board is read back and written again if it
+  landed wrong, and outputs on that shouldn't be are switched off). Running the calibration again clears the bench's timing, and its result says so. After it, Full power is off, the stock:
   switched on, every note strikes at full strength and overrides the steps, and presets and the volume never change it; under
   **Fine tuning** (folded until you open it) the velocity curve, the strike floors
   and ceiling (with a strike test), the key-force readings, timing, release (soft release, only on piano firmware before
@@ -305,7 +310,9 @@ on the tablet*). Made by Steven Jin. Version 1.49.
   one board is missing and exactly one unexpected address answers one switch away from it, a tick offers "C6 answers at
   0x4D, not 0x45"; ticked, behind the kiosk PIN, the piano looks for that board there from then on, kept in that piano
   alone, through updates and a reset; untick to put it back), I²C
-  errors, uptime and the piano's own status report (*Read status*). Most rows
+  errors (from 1.50, with piano firmware 2.1.8, the board guard's counters under them: *Writes corrected*, *Stray outputs
+  switched off* and *Boards re-initialised*, since the piano started; the last two in amber above 0, here and on the System
+  page, as a sign of the PWM trouble; with nothing playing, Boards re-initialised should stay at 0), uptime and the piano's own status report (*Read status*). Most rows
   carry one line saying what they do. The app reads every value when it connects,
   sends a change as you make it and shows what the piano reports back; the piano
   saves your changes when you leave the tab. Bench commands (firing solenoids,

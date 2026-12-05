@@ -372,3 +372,16 @@ row; `debug.stevenpiano.pianist none` makes a 2.1.6 piano.
 ## The release: 1.49 (versionCode 60)
 
 Plays more like a pianist. Typed-in pieces get the melody a touch ahead, chords rolled, notes joined smoothly and phrases shaped; recordings keep their own timing. Melody louder puts the tune over the accompaniment, and Hold notes for the pedal holds notes through the pedal marks on a piano with no pedal, always let go before the piano's safety limit. With piano firmware 2.1.7: Smooth between steps, Notes on time (soft and loud notes sound together) and Lighter hold, each off until switched on.
+
+# v1.50 — M89: the hybrid and the board guard (firmware 2.1.8)
+
+Firmware 2.1.8 (`strikewin 0|40..300`, `topfull 0|1`, `i2cguard 0|1`, each saved and off by default; facts `!hybridproto=1`,
+`!i2cfix`, `!strayfix`, `!chipfix`, counters since boot). `piano/Hybrid.kt` holds the names, ranges and the attention rule.
+The three rows sit in Loudness steps after M87's and show while the dump lists them; Lighter hold's line says it does
+nothing while the strike window is on (the firmware's window takes precedence over the `holdpwm` drop). The counters are
+Facts after I²C errors, listed only with `!hybridproto=1`, read again with the status (`liveFacts`) and by the web panel's
+System (`diagFacts`); *Read status* now asks only for live facts the dump listed (a 2.1.7 piano answers `get !i2cfix`
+"unknown"). `Attention.guard`: `!strayfix` or `!chipfix` above 0 is an item (`Part.Guard`, amber), whatever is playing and
+whether the 24 V is on; `!i2cfix` never is. The power watches are unchanged: `BoardWatch` already counts each held key at
+full-power watts, so the window and `topfull` are covered; the `!i2cfails` cut is untouched (the guard's read-backs count
+apart). Emulator: `debug.stevenpiano.hybrid none` makes a 2.1.7 piano; `debug.stevenpiano.guardfix` seeds the counters.

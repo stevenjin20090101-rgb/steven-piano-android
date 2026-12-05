@@ -428,3 +428,11 @@ steps**, **Notes on time** (its line carries the lag) and **Lighter hold** with 
 a piano that reports it. With a lag, everything Now playing draws (the roll, the falling notes, the score and the lit keys)
 moves by it, so the picture matches the sound and the piano's own LEDs. The Fine tuning row names only sections with a row
 showing.
+
+# v1.50 — the hybrid and the board guard
+
+Loudness steps gains **Full force after the strike** (a stepper, Off then 40 to 300 ms), **Loudest step at full power** and
+**Board guard** (switches), each only on a piano that reports it. Board guard's note is the one past 60 characters on the
+Piano tab, on purpose: it says what a healthy piano shows and what to do otherwise. Firmware and status lists the guard's
+three counters under I²C errors as "N since start"; *Stray outputs switched off* and *Boards re-initialised* turn amber
+(attention) above 0, as on the System page and the web panel, and *Writes corrected* never does.
