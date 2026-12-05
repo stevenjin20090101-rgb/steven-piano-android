@@ -27,7 +27,7 @@ class PianoPagesTest {
         val expected = listOf(
             PianoSection.Loudness to listOf("fullpower", "volume"),
             // M83: only on a piano that says !stepsproto=1; M87: 2.1.7's four only while the piano lists them
-            PianoSection.Steps to listOf("velsteps", "velsmooth", "strikecomp", "holdpwm", "holdafter"),
+            PianoSection.Steps to listOf("velsteps", "velsmooth", "strikecomp", "holdpwm", "holdafter", "strikewin", "topfull", "i2cguard"),   // M89: 2.1.8's three
             PianoSection.Touch to listOf("velcurve", "velmult", "min", "minblack", "max", "keyforce_white", "keyforce_black"),
             PianoSection.Timing to listOf("humanvel", "humantime", "burstgap", "burstboost", "minstrike", "isostrike", "isogap", "gap", "hold", "restrike"),
             PianoSection.Release to listOf("softrelease", "releasepwm", "releasems"),
@@ -74,7 +74,7 @@ class PianoPagesTest {
         assertEquals("Piano firmware", (PianoSettings.rows(PianoSection.Firmware).single() as PianoRow.Reading).fact.label)
         val status = PianoSettings.rows(PianoSection.Status)
         assertEquals(
-            listOf("boards", "i2cfails", "pedalboard", "uptime", "read status"),
+            listOf("boards", "i2cfails", "i2cfix", "strayfix", "chipfix", "pedalboard", "uptime", "read status"),   // M89: the guard's counters
             status.map {
                 when (it) {
                     is PianoRow.Reading -> it.fact.name

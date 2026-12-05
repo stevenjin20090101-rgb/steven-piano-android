@@ -29,6 +29,10 @@ object SettingNotes {
         "strikecomp" to "Soft and loud notes sound together",
         "holdpwm" to "Keep off until the bench checks the I²C errors with it on",
         "holdafter" to "How long after the strike the hold gets lighter",
+        // … and M89, firmware 2.1.8 (Lighter hold's line says it does nothing while the strike window is on; Board guard's
+        // note is StepsCopy.BOARD_GUARD, longer than these on purpose: Boards re-initialised must stay at 0, and what to do if not).
+        "strikewin" to "Soft keys go to full power after it; 100 ms, as calibrated",
+        "topfull" to "The top step strikes at full power, not its measured level",
         // Fine tuning › TOUCH
         "velcurve" to "Shapes how loudness rises from soft to hard",
         "velmult" to "Scales every note's loudness up or down",

@@ -222,6 +222,13 @@ object SettingsIndex {
         // M83: the loudness steps (shown on a piano with firmware 2.1.5; elsewhere search leaves them out)
         PianoSettings.STEPS_ANCHOR to listOf("calibrate", "calibration", "dynamics", "soft and hard", "microphone", "velocity steps"),
         "velsteps" to listOf("loudness steps", "dynamics", "smooth", "velocity steps"),
+        // M89: the hybrid and the board guard (shown on a piano with firmware 2.1.8; elsewhere search leaves them out)
+        "strikewin" to listOf("hybrid", "strike window", "PWM"),
+        "topfull" to listOf("hybrid", "loudest", "top step"),
+        "i2cguard" to listOf("I²C", "read back", "stray outputs", "crash"),
+        "i2cfix" to listOf("board guard", "I²C"),
+        "strayfix" to listOf("board guard", "stray"),
+        "chipfix" to listOf("board guard", "reinitialised", "reinitialized"),
         "ledcount" to listOf("LEDs", "length"),
         "dimsecs" to listOf("display", "dim"),
         "dimfloor" to listOf("display", "dim"),

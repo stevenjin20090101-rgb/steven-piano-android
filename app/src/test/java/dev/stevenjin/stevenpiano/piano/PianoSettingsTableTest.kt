@@ -47,10 +47,10 @@ class PianoSettingsTableTest {
         assertTrue("the dump list parsed", spec.size > 40)
         val missing = PianoSettings.all.filterNot { it.whenListed }.map { it.name }.filter { it !in spec }
         assertEquals("not in BLE_SETTINGS.md's dump list", emptyList<String>(), missing)
-        // M87: and 2.1.7's four, which only it lists (the spec beside this project may not have them yet).
+        // M87: and 2.1.7's four, which only it lists (the spec beside this project may not have them yet); M89: 2.1.8's three.
         assertEquals(
             "shown only while a piano lists them",
-            listOf("velsmooth", "strikecomp", "holdpwm", "holdafter", "softrelease", "releasepwm", "releasems"),
+            listOf("velsmooth", "strikecomp", "holdpwm", "holdafter", "strikewin", "topfull", "i2cguard", "softrelease", "releasepwm", "releasems"),
             PianoSettings.all.filter { it.whenListed }.map { it.name },
         )
     }
@@ -103,8 +103,9 @@ class PianoSettingsTableTest {
         val new = PianoState.Ready(mapOf("gap" to "30"), emptyMap())
         assertTrue("2.1.3 and before: shown, so soft release can be turned off", rows.all { PianoSettings.listed(it, old) })
         assertTrue("2.1.4: hidden", rows.none { PianoSettings.listed(it, new) })
-        // M83: neither piano says !stepsproto=1, so the steps' section is hidden, 2.1.7's rows in it too (M87).
-        val steps = setOf(LoudnessSteps.STEPS, PianoSettings.STEPS_ANCHOR) + PIANIST
+        // M83: neither piano says !stepsproto=1, so the steps' section is hidden, 2.1.7's rows in it too (M87), and 2.1.8's
+        // with the board guard's counters (M89).
+        val steps = setOf(LoudnessSteps.STEPS, PianoSettings.STEPS_ANCHOR) + PIANIST + HYBRID + COUNTERS
         assertEquals(steps, PianoSettings.unlisted(old))
         assertEquals(soft + steps, PianoSettings.unlisted(new))
         assertTrue("every other row shows as ever", PianoSettings.all.filterNot { it.name in soft || it.section == PianoSection.Steps }.all { s ->
@@ -116,7 +117,7 @@ class PianoSettingsTableTest {
     fun `the loudness steps' section shows only on a piano that says stepsproto=1 (firmware 2_1_5, M83)`() {
         val rows = PianoSettings.rows(PianoSection.Steps)
         val control = { name: String -> PianoRow.Control(PianoSettings.named(name)!!) }
-        assertEquals(listOf(PianoRow.Steps, control("velsteps")) + PIANIST.map(control), rows)
+        assertEquals(listOf(PianoRow.Steps, control("velsteps")) + PIANIST.map(control) + HYBRID.map(control), rows)
         assertEquals("Sound and touch, after LOUDNESS", PianoPage.Feel, PianoSection.Steps.page)
         val before = PianoState.Ready(mapOf("fullpower" to "1"), mapOf("ledrestproto" to "1"))
         val after = PianoState.Ready(mapOf("fullpower" to "1", "velsteps" to "5"), mapOf("stepsproto" to "1", "stepkeys" to "82"))
@@ -197,7 +198,7 @@ class PianoSettingsTableTest {
         assertEquals("Lighter hold off: no Hold after", listOf("velsteps", "velsmooth", "strikecomp", "holdpwm"), shown)
         assertEquals(setOf("holdafter"), PianoSettings.unlisted(off) intersect PIANIST.toSet())
         val on = off.copy(values = values + ("holdpwm" to "1200"))
-        assertTrue("Lighter hold on: Hold after under it", rows.all { PianoSettings.listed(it, on) })
+        assertTrue("Lighter hold on: Hold after under it", rows.filterNot { (it as? PianoRow.Control)?.setting?.name in HYBRID }.all { PianoSettings.listed(it, on) })
         assertTrue(PianoSettings.unlisted(on).none { it in PIANIST })
         // Their kinds, ranges and words.
         val hold = PianoSettings.named("holdpwm")!!
@@ -225,8 +226,49 @@ class PianoSettingsTableTest {
         assertEquals("volume still reads Full power first", "fullpower", PianoSettings.alsoRead["volume"]!!.first())
     }
 
+    @Test
+    fun `2_1_8's rows and the board guard's counters show only on a piano that lists them (M89)`() {
+        val steps = PianoSettings.rows(PianoSection.Steps)
+        val status = PianoSettings.rows(PianoSection.Status)
+        val values = mapOf("fullpower" to "1", "velsteps" to "5", "velsmooth" to "0", "strikecomp" to "0", "holdpwm" to "0", "holdafter" to "80")
+        val facts = mapOf("stepsproto" to "1", "compproto" to "1", "i2cfails" to "0")
+        val old = PianoState.Ready(values, facts)
+        val new = PianoState.Ready(
+            values + mapOf("strikewin" to "0", "topfull" to "0", "i2cguard" to "0"),
+            facts + mapOf("hybridproto" to "1", "i2cfix" to "0", "strayfix" to "0", "chipfix" to "0"),
+        )
+        fun names(rows: List<PianoRow>, ready: PianoState.Ready) = rows.filter { PianoSettings.listed(it, ready) }.mapNotNull {
+            (it as? PianoRow.Control)?.setting?.name ?: (it as? PianoRow.Reading)?.fact?.name
+        }
+        assertEquals("2.1.7: none of 2.1.8's", listOf("velsteps", "velsmooth", "strikecomp", "holdpwm"), names(steps, old))
+        assertEquals(listOf("boards", "i2cfails", "pedalboard", "uptime"), names(status, old))
+        assertTrue((HYBRID + COUNTERS).all { it in PianoSettings.unlisted(old) })
+        assertEquals("2.1.8: after Lighter hold, in order", listOf("velsteps", "velsmooth", "strikecomp", "holdpwm") + HYBRID, names(steps, new))
+        assertEquals("the counters after I²C errors", listOf("boards", "i2cfails") + COUNTERS + listOf("pedalboard", "uptime"), names(status, new))
+        assertTrue(PianoSettings.unlisted(new).none { it in HYBRID || it in COUNTERS })
+        // A piano that lists the counters without the marker shows none of them (the marker is the contract).
+        assertTrue(names(status, new.copy(facts = new.facts - "hybridproto")).none { it in COUNTERS })
+        // Their kinds and words: the strike window Off or 40..300 ms in tens, the two switches.
+        val window = PianoSettings.named("strikewin")!!
+        val kind = window.kind as SettingKind.Stepper
+        assertEquals("Off", window.display("0"))
+        assertEquals("from Off straight to 40", 40, kind.next(0, up = true))
+        assertEquals("100 ms is reached in tens", 100, kind.next(90, up = true))
+        assertEquals(0, kind.next(40, up = false))
+        assertEquals(300, kind.next(300, up = true))
+        assertEquals("100 milliseconds", window.spoken("100"))
+        assertEquals(SettingKind.Switch, PianoSettings.named("topfull")!!.kind)
+        assertEquals(SettingKind.Switch, PianoSettings.named("i2cguard")!!.kind)
+        assertTrue("the guard's note says what to do", PianoSettings.named("i2cguard")!!.note!!.contains("Boards re-initialised stays at 0"))
+        assertTrue("read again with the status", PianoSettings.liveFacts.containsAll(COUNTERS))
+    }
+
     private companion object {
         /** M87, firmware 2.1.7: the four rows after the steps' count, in order. */
         val PIANIST = listOf("velsmooth", "strikecomp", "holdpwm", "holdafter")
+
+        /** M89, firmware 2.1.8: the three rows after them, and the board guard's counters on Firmware and status. */
+        val HYBRID = listOf("strikewin", "topfull", "i2cguard")
+        val COUNTERS = listOf("i2cfix", "strayfix", "chipfix")
     }
 }

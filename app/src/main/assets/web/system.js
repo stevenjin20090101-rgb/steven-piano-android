@@ -153,7 +153,25 @@ const SHOWN_FACTS = new Set([
   // The protocol's own markers (BLE_SETTINGS.md › 4), not readings; M80's LED colour and M81's rest too (the tablet's
   // Lights page uses them).
   'proto', 'ble', 'ledcolorproto', 'ledrestproto',
+  // M89 (firmware 2.1.8): the board guard's marker and its three counters, which the Piano card names after I²C errors.
+  'hybridproto', 'i2cfix', 'strayfix', 'chipfix',
 ]);
+
+/**
+ * The board guard's counters (M89, firmware 2.1.8; the tablet's Hybrid and PianoSettings.facts): each since the piano
+ * started, shown only on a piano that says `!hybridproto=1`. Amber for a stray output switched off or a board
+ * re-initialised (a sign of the PWM switching that crashed the Brooks piano's boards), never for a write corrected.
+ */
+const GUARD_COUNTERS = [
+  { name: 'i2cfix', label: 'Writes corrected', attention: false },
+  { name: 'strayfix', label: 'Stray outputs switched off', attention: true },
+  { name: 'chipfix', label: 'Boards re-initialised', attention: true },
+];
+
+/** Whether the piano in /api/system's [piano] has the board guard (`!hybridproto=1`). */
+function guardHere(piano) {
+  return !!piano && !!piano.facts && typeof piano.facts.hybridproto === 'string' && piano.facts.hybridproto.trim() === '1';
+}
 
 /** Where attention starts (the brief's rule, one place). */
 const BATTERY_LOW_PCT = 20;
@@ -177,7 +195,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /**
  * What needs attention now, most pressing first, from /api/system's object [sys] and the panel's state [state] (for
  * the cloud address): each `{ part, text, short }`, [part] naming what it colours (held, plug, battery, heat, memory,
- * storage, boards, chip, heap, debugging, relay, running), [text] the head's sentence and [short] the rail's word. Empty
+ * storage, boards, guard (M89), chip, heap, debugging, relay, running), [text] the head's sentence and [short] the rail's word. Empty
  * when all is well. Boards that don't answer while the power plug keeps the 24 V off are no item (v1.26 — M62: [railOff]);
  * debugging left on is one, in the tablet's place (v1.27 — M63).
  */
@@ -216,6 +234,13 @@ export function attention(sys, state) {
     // Not while the power plug keeps the 24 V off (v1.26 — M62): unpowered boards don't answer.
     if (missing > 0 && !railOff(sys)) {
       items.push({ part: 'boards', text: missing === 1 ? 'A power board is missing' : `${missing} power boards are missing`, short: missing === 1 ? 'board missing' : `${missing} boards missing` });
+    }
+    // M89: the board guard's strays and re-initialised boards since the piano started, the tablet's Attention.guard.
+    if (guardHere(piano)) {
+      const strays = Math.round(finite(diag.strayfix) || 0);
+      if (strays > 0) items.push({ part: 'guard', text: strays === 1 ? 'The board guard switched off a stray output' : `The board guard switched off ${strays} stray outputs`, short: 'stray output' });
+      const chips = Math.round(finite(diag.chipfix) || 0);
+      if (chips > 0) items.push({ part: 'guard', text: chips === 1 ? 'The board guard re-initialised a board' : `The board guard re-initialised ${chips} boards`, short: 'board re-initialised' });
     }
     const chip = finite(diag.temp);
     if (chip !== null && chip >= CHIP_HOT_C) items.push({ part: 'chip', text: `The controller is hot · ${Math.round(chip)} °C`, short: 'hot' });
@@ -309,7 +334,7 @@ export function vitals(host, node) {
     set(heat, celsius === null ? '—' : hot ? capital(hot.short) : `${Math.round(celsius)} °C`, !!hot);
     const instrument = state && state.instruments && state.instruments.instrument;
     const linkState = (state && state.link && state.link.state) || (sys && sys.piano && sys.piano.link && sys.piano.link.state) || null;
-    const trouble = instrument && instrument.kind === 'midi' ? null : first(['held', 'plug', 'boards', 'chip', 'heap']);
+    const trouble = instrument && instrument.kind === 'midi' ? null : first(['held', 'plug', 'boards', 'guard', 'chip', 'heap']);
     const flagged = !!trouble && linkState === 'connected';
     set(piano, flagged ? capital(trouble.short) : '—', flagged);
     piano.node.hidden = !flagged;
@@ -397,6 +422,8 @@ export function create(host, body, tools) {
   const guestFact = makeFact(h, fill, GUEST);
   const pedalFact = makeFact(h, fill, 'Pedal board');
   const i2cFact = makeFact(h, fill, 'I²C errors');
+  const guardFacts = GUARD_COUNTERS.map((counter) => ({ counter, row: makeFact(h, fill, counter.label) }));   // M89
+  for (const { row } of guardFacts) row.node.hidden = true;
   const repeatFact = makeFact(h, fill, 'Repeat period');
   const activeFact = makeFact(h, fill, 'Keys held now');
   const tripsFact = makeFact(h, fill, 'Hold watchdog');
@@ -419,7 +446,7 @@ export function create(host, body, tools) {
   const pianoCard = h('section', { class: 'card', 'aria-label': 'Piano' },
     h('div', { class: 'card-head' }, glyph('g-keys'), h('h2', { text: 'Piano' }), pianoMeta),
     boards.node,
-    h('div', { class: 'facts' }, firmwareFact.node, boardsFact.node, bluetoothFact.node, lockFact.node, guestFact.node, pedalFact.node, i2cFact.node, repeatFact.node, activeFact.node, tripsFact.node),
+    h('div', { class: 'facts' }, firmwareFact.node, boardsFact.node, bluetoothFact.node, lockFact.node, guestFact.node, pedalFact.node, i2cFact.node, ...guardFacts.map((g) => g.row.node), repeatFact.node, activeFact.node, tripsFact.node),
     extraFacts, plugFacts);
 
   // ---- Running now ---------------------------------------------------------------------------------------------------
@@ -751,6 +778,13 @@ export function create(host, body, tools) {
     pedalFact.set(pedal || missing);
     const i2c = ready ? finite(diag.i2cfails) : null;
     i2cFact.set(i2c !== null ? Math.round(i2c).toLocaleString() : missing);
+    // M89: the board guard's counters, "3 since start", only on a piano with it; amber as attention() says (strays, boards).
+    const guard = ready && guardHere(piano);
+    for (const { counter, row } of guardFacts) {
+      row.node.hidden = !guard;
+      const n = guard ? finite(diag[counter.name]) : null;
+      row.set(n !== null ? `${Math.round(n).toLocaleString()} since start` : missing, n !== null && counter.attention && n > 0 && parts.has('guard'));
+    }
     const repeat = ready ? finite(diag.repeatms) : null;
     repeatFact.set(repeat !== null ? `${Math.round(repeat)} ms` : missing);
     const active = ready ? finite(diag.active) : null;

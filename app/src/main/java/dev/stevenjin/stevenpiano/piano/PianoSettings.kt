@@ -11,6 +11,7 @@ package dev.stevenjin.stevenpiano.piano
 
 import androidx.compose.runtime.Immutable
 import dev.stevenjin.stevenpiano.ui.SettingNotes
+import dev.stevenjin.stevenpiano.ui.StepsCopy
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -118,7 +119,8 @@ data class PianoSetting(
     /**
      * Shown only while the piano lists it in its dump: soft release's three, which firmware 2.1.4 removed (Steven: its
      * cushion was crashing the keys; every key-up is a plain cut now). A piano still on older firmware lists them, so
-     * there they stay, and soft release can be turned off. M87: and 2.1.7's four ([StrikeTiming]), which only it lists.
+     * there they stay, and soft release can be turned off. M87: and 2.1.7's four ([StrikeTiming]), which only it lists;
+     * M89: and 2.1.8's three ([Hybrid]).
      */
     val whenListed: Boolean = false,
 ) {
@@ -275,6 +277,13 @@ object PianoSettings {
             StrikeTiming.HOLD_AFTER, "Hold after", PianoSection.Steps,
             SettingKind.Stepper(StrikeTiming.HOLD_AFTER_LEAST, StrikeTiming.HOLD_AFTER_MOST, step = 10), unit = "ms", whenListed = true,
         ),
+        // M89, firmware 2.1.8 (Hybrid): each only while the piano lists it, every one off until switched on.
+        PianoSetting(
+            Hybrid.STRIKE_WIN, "Full force after the strike", PianoSection.Steps,
+            SettingKind.Stepper(0, Hybrid.STRIKE_WIN_MOST, step = 10, lowestOn = Hybrid.STRIKE_WIN_LEAST), unit = "ms", zero = "Off", whenListed = true,
+        ),
+        PianoSetting(Hybrid.TOP_FULL, "Loudest step at full power", PianoSection.Steps, SettingKind.Switch, whenListed = true),
+        PianoSetting(Hybrid.GUARD, "Board guard", PianoSection.Steps, SettingKind.Switch, note = StepsCopy.BOARD_GUARD, whenListed = true),
         PianoSetting("velcurve", "Velocity curve", TOUCH, SettingKind.Slider(0.4f, 3.0f, step = 0.05f, decimals = 2)),
         PianoSetting("velmult", "Velocity multiplier", TOUCH, SettingKind.Slider(0.1f, 5.0f, step = 0.1f, decimals = 2)),
         PianoSetting("min", "White-key floor", TOUCH, SettingKind.Slider(0f, 4095f)),
@@ -350,10 +359,12 @@ object PianoSettings {
 
     /**
      * Whether [row] shows for [ready] (null: not read yet): every row but a [PianoSetting.whenListed] one the piano's dump
-     * doesn't list (firmware 2.1.4 removed soft release's three).
+     * doesn't list (firmware 2.1.4 removed soft release's three), and (M89) the board guard's counters only on a piano that
+     * says `!hybridproto=1`.
      */
     fun listed(row: PianoRow, ready: PianoState.Ready?): Boolean {
         if (row == PianoRow.Steps) return LoudnessSteps.supported(ready?.facts)   // M83: only where the piano has the steps
+        if (row is PianoRow.Reading && row.fact.name in Hybrid.COUNTERS) return Hybrid.supported(ready?.facts)
         val setting = (row as? PianoRow.Control)?.setting ?: return true
         if (setting.section == PianoSection.Steps && !LoudnessSteps.supported(ready?.facts)) return false
         if (setting.whenListed && ready?.values?.containsKey(setting.name) != true) return false
@@ -362,12 +373,13 @@ object PianoSettings {
 
     /**
      * The settings [state] doesn't show ([listed]: the [PianoSetting.whenListed] ones it doesn't list, M87's Hold after
-     * while Lighter hold is off) and (M83) the loudness steps' rows on a piano without `!stepsproto=1`: hidden from the
-     * pages and from search, by their anchors.
+     * while Lighter hold is off) and (M83) the loudness steps' rows on a piano without `!stepsproto=1`; (M89) the facts it
+     * doesn't show, the board guard's counters before 2.1.8: hidden from the pages and from search, by their anchors.
      */
     fun unlisted(state: PianoState?): Set<String> {
         val ready = state as? PianoState.Ready
-        val gone = all.filterNot { listed(PianoRow.Control(it), ready) }.map { it.name }.toSet()
+        val gone = all.filterNot { listed(PianoRow.Control(it), ready) }.map { it.name }.toSet() +
+            facts.filterNot { listed(PianoRow.Reading(it), ready) }.map { it.name }
         return if (LoudnessSteps.supported(ready?.facts)) gone else gone + STEPS_ANCHOR
     }
 
@@ -391,6 +403,10 @@ object PianoSettings {
         Fact("fw", "Piano firmware", PianoSection.Firmware),
         Fact("boards", "Power boards", STATUS),
         Fact("i2cfails", "I²C errors", STATUS),
+        // M89, firmware 2.1.8: the board guard's counters, since the piano started; only on a piano that says !hybridproto=1.
+        Fact(Hybrid.WRITES_FIXED, "Writes corrected", STATUS),
+        Fact(Hybrid.STRAYS_FIXED, "Stray outputs switched off", STATUS),
+        Fact(Hybrid.BOARDS_FIXED, "Boards re-initialised", STATUS),
         Fact("pedalboard", "Pedal board", STATUS),
         Fact("uptime", "Uptime", STATUS),
     )
@@ -426,19 +442,22 @@ object PianoSettings {
         }
     }
 
-    /** Facts that change while the piano runs: read again with the status. */
-    val liveFacts: List<String> = listOf("boards", "i2cfails", "pedalboard", "uptime", BoardAddress.STRAYS)
+    /**
+     * Facts that change while the piano runs: read again with the status (each only when the piano listed it in its dump),
+     * and (M89) the board guard's counters.
+     */
+    val liveFacts: List<String> = listOf("boards", "i2cfails", "pedalboard", "uptime", BoardAddress.STRAYS) + Hybrid.COUNTERS
 
     /**
      * The facts the web panel's System page reads (v1.18 — M46; `firmware/docs/BLE_DIAG.md`), in the order its `diag`
      * lists them: read again with [liveFacts] when it asks ([PianoSettingsRepository.refreshFacts]), each only when the
      * piano listed it in its dump. 2.0.0 lists seven (`i2cfails`, `uptime`, `repeatms`, `ota`, `fw`, `boards`,
-     * `pedalboard`); the rest are asked of later firmware.
+     * `pedalboard`); the rest are asked of later firmware (M89: 2.1.8's board guard counters, last).
      */
     val diagFacts: List<String> = listOf(
         "temp", "heap", "heapmin", "heapblock", "tasks", "stack", "looprate", "loopms", "rssi", "active", "trips", "crashes",
         "i2cfails", "uptime", "repeatms", "reset", "ota", "fw", "boards", "pedalboard",
-    )
+    ) + Hybrid.COUNTERS
 
     /**
      * Writing one of these changes others on the piano, so those are read back too: volume below 100 turns full power

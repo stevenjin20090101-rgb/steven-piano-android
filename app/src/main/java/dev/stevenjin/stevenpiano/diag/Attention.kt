@@ -11,6 +11,7 @@ package dev.stevenjin.stevenpiano.diag
 
 import dev.stevenjin.stevenpiano.ble.LinkState
 import dev.stevenjin.stevenpiano.instruments.InstrumentKind
+import dev.stevenjin.stevenpiano.piano.Hybrid
 import dev.stevenjin.stevenpiano.piano.PianoState
 import dev.stevenjin.stevenpiano.web.relay.CloudStatus
 import kotlin.math.roundToInt
@@ -22,8 +23,11 @@ import kotlin.math.roundToInt
  * row says the first. Pure, so it is tested on the JVM.
  */
 object Attention {
-    /** What an item colours on the page: a dial, a meter, the boards, a running row; (v1.23 — M55) the keys held now. */
-    enum class Part { Battery, Heat, Memory, Storage, Boards, Chip, Heap, Debugging, Relay, Running, Held, Plug }
+    /**
+     * What an item colours on the page: a dial, a meter, the boards, a running row; (v1.23 — M55) the keys held now; (M89) the
+     * board guard's counters.
+     */
+    enum class Part { Battery, Heat, Memory, Storage, Boards, Guard, Chip, Heap, Debugging, Relay, Running, Held, Plug }
 
     /** One thing that needs attention: the [part] it colours, the sentence that says it ([text]), the running row's [key]. */
     data class Item(val part: Part, val text: String, val key: String? = null)
@@ -107,6 +111,7 @@ object Attention {
         inputs.piano?.let { piano ->
             val missing = piano.boards?.count { it == PianoDiag.MISSING } ?: 0
             if (missing > 0 && !inputs.railOff) items += Item(Part.Boards, if (missing == 1) "A power board is missing" else "$missing power boards are missing")
+            items += guard(piano.facts)   // M89, firmware 2.1.8
             piano.temp?.takeIf { it >= CHIP_HOT_C }?.let { items += Item(Part.Chip, "The controller is hot · ${it.roundToInt()} °C") }
             piano.heapMin?.takeIf { it < HEAP_LOW_BYTES }?.let { items += Item(Part.Heap, "The controller ran low on memory") }
         }
@@ -121,6 +126,19 @@ object Attention {
             if (row.key == COVERS && row.state == RunningNow.WAITING) items += Item(Part.Running, "Album covers are waiting", row.key)
         }
         return items
+    }
+
+    /**
+     * The board guard's items (M89, firmware 2.1.8, a piano that says `!hybridproto=1`): a stray output switched off, or a
+     * board re-initialised, since the piano started ([Hybrid.attention]): each a sign of the PWM switching that crashed the
+     * Brooks piano's boards. Not the writes corrected: those are the guard doing its job. Always, the 24 V on or off: the
+     * counts are the controller's since it started.
+     */
+    fun guard(facts: Map<String, String>?): List<Item> = buildList {
+        val strays = Hybrid.strays(facts)
+        if (strays > 0) add(Item(Part.Guard, if (strays == 1L) "The board guard switched off a stray output" else "The board guard switched off $strays stray outputs"))
+        val boards = Hybrid.boards(facts)
+        if (boards > 0) add(Item(Part.Guard, if (boards == 1L) "The board guard re-initialised a board" else "The board guard re-initialised $boards boards"))
     }
 
     /**

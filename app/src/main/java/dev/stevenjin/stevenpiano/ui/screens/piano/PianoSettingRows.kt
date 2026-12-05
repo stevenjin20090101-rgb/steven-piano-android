@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.stevenjin.stevenpiano.piano.Hybrid
 import dev.stevenjin.stevenpiano.piano.LedColour
 import dev.stevenjin.stevenpiano.piano.LedColourSource
 import dev.stevenjin.stevenpiano.piano.LedRest
@@ -305,8 +306,13 @@ private fun SettingRow(setting: PianoSetting, ready: PianoState.Ready?, actions:
     val enabled = wire != null && !setting.readOnly && ready.lock.writable
     val change: (String) -> Unit = { actions.setPianoValue(setting.name, it) }
     val spoken = setting.spoken(wire)
-    // M87: Notes on time's line says what it does now: the lag in force, or why it does nothing yet.
-    val note = if (setting.name == StrikeTiming.COMP) StepsCopy.notesOnTime(StrikeTiming.why(ready?.values, ready?.facts)) ?: setting.note else setting.note
+    // M87: Notes on time's line says what it does now: the lag in force, or why it does nothing yet. M89: Lighter hold's, that
+    // it does nothing while the strike window is on (2.1.8's window takes precedence over the drop).
+    val note = when {
+        setting.name == StrikeTiming.COMP -> StepsCopy.notesOnTime(StrikeTiming.why(ready?.values, ready?.facts)) ?: setting.note
+        setting.name == StrikeTiming.HOLD_PWM && Hybrid.windowOn(ready?.values) -> StepsCopy.HOLD_UNUSED
+        else -> setting.note
+    }
     when (val kind = setting.kind) {
         SettingKind.Switch -> {
             // Full power goes off only after a warning (v1.22, fire safety); everything else at once.
@@ -333,7 +339,7 @@ private fun SettingRow(setting: PianoSetting, ready: PianoState.Ready?, actions:
         }
         is SettingKind.Stepper -> {
             val value = wire?.toIntOrNull()
-            StepperRow(setting.label, unit = setting.unit, enabled = enabled, description = "${setting.label}, $spoken", note = setting.note) {
+            StepperRow(setting.label, unit = setting.unit, enabled = enabled, description = "${setting.label}, $spoken", note = note) {
                 StepperButtons(
                     shown = shownBeside(setting, wire),
                     canDown = enabled && value != null && kind.next(value, up = false) != value,
@@ -456,7 +462,9 @@ private fun TestKeyRow(title: String, key: Int, onKey: (Int) -> Unit, enabled: B
 
 /**
  * A fact the piano reports, a hairline under it: the power boards drawn as the System page draws them ([PowerBoards]),
- * the others in the System page's [FactRow] (one of each since v1.24 — M57).
+ * the others in the System page's [FactRow] (one of each since v1.24 — M57). M89: the board guard's counters, "3 since
+ * start", amber for a stray output switched off or a board re-initialised ([Hybrid.attention]), and under Boards
+ * re-initialised while it is above 0, what to do.
  */
 @Composable
 private fun PianoFact(name: String, label: String, ready: PianoState.Ready?) {
@@ -465,6 +473,10 @@ private fun PianoFact(name: String, label: String, ready: PianoState.Ready?) {
         // v1.26 — M62: with the power plug keeping the 24 V off, the boards that don't answer are unpowered, not missing.
         PowerBoards(PianoDiag(if (value == null) emptyMap() else mapOf(name to value)).boards, title = label, off = rememberRailOff())
         BoardAddressRows(ready)   // M85: a board moved to another address on this piano (firmware 2.1.6)
+    } else if (name in Hybrid.COUNTERS) {
+        val count = Hybrid.count(ready?.facts, name)
+        FactRow(SystemCopy.Fact(label, count?.let(SystemCopy::sinceStart) ?: factText(name, value), attention = Hybrid.attention(ready?.facts, name)))
+        if (name == Hybrid.BOARDS_FIXED && (count ?: 0L) > 0L) NoteLine(StepsCopy.BOARDS_REINITIALISED)
     } else {
         FactRow(SystemCopy.Fact(label, factText(name, value)))
     }

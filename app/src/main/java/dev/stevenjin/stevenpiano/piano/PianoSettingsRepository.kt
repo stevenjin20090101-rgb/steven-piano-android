@@ -790,7 +790,8 @@ class PianoSettingsRepository(
             statusLines = mutableListOf()
             _statusReading.value = true
             send(PianoAction.Status.command)
-            for (fact in PianoSettings.liveFacts) {
+            // M89: only what the dump listed (a 2.1.7 piano answers `get !i2cfix` "unknown setting", which reads as a refusal).
+            for (fact in PianoSettings.liveFacts.filter { it in facts }) {
                 awaiting += Awaited("!$fact", null)
                 send("get !$fact")
             }

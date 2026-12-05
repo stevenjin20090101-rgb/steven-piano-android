@@ -54,6 +54,23 @@ object StepsCopy {
         StrikeTiming.Now.Bypassed -> "Paused while keys are played live or tested"
     }
 
+    // ---- The hybrid and the board guard (M89, piano firmware 2.1.8) ---------------------------------------------------------
+
+    /**
+     * Board guard's note (Steven's chat, 2026-12-05: it must say what a healthy piano shows and what to do otherwise), the
+     * one note on the Piano tab past SettingNotes' 60 characters, on purpose.
+     */
+    const val BOARD_GUARD =
+        "Reads back every write and switches off stray outputs. With nothing playing, Boards re-initialised stays at 0; " +
+            "if it rises, switch this off and tell Steven"
+
+    /** Lighter hold's line while Full force after the strike is on: the firmware's window takes precedence over the drop. */
+    const val HOLD_UNUSED = "Does nothing while Full force after the strike is on"
+
+    /** Under Boards re-initialised on Firmware and status while it is above 0 (amber): what to do. */
+    const val BOARDS_REINITIALISED =
+        "With nothing playing this stays at 0. If it rises then, switch Board guard off and tell Steven."
+
     /** The calibration's result card, on a piano that says `!compproto=1`: new steps clear the keys' strike timing. */
     const val TIMING_CLEARED =
         "The new steps cleared the keys' strike timing, so the bench test must run again before Notes on time does anything."

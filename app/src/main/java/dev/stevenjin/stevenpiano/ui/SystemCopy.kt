@@ -19,6 +19,8 @@ import dev.stevenjin.stevenpiano.diag.RunningNow
 import dev.stevenjin.stevenpiano.diag.SystemReading
 import dev.stevenjin.stevenpiano.diag.SystemSample
 import dev.stevenjin.stevenpiano.instruments.InstrumentKind
+import dev.stevenjin.stevenpiano.piano.Hybrid
+import dev.stevenjin.stevenpiano.piano.PianoSettings
 import dev.stevenjin.stevenpiano.piano.PianoState
 import dev.stevenjin.stevenpiano.ui.components.DialValue
 import java.time.ZoneId
@@ -262,8 +264,10 @@ object SystemCopy {
     /**
      * The piano's rows: its firmware, the power boards ([boardsAttention]: one is missing; [railOff], v1.26 — M62: the power
      * plug keeps the 24 V off, so the boards that don't answer are unpowered: "0 of 7 answering · 24 V off"), Bluetooth with
-     * the link's dot ([link]; none while another instrument plays), the pedal board, I²C errors, the repeat period, the keys
-     * held now and the hold watchdog; then every other fact it gives, under its own name.
+     * the link's dot ([link]; none while another instrument plays), the pedal board, I²C errors, (M89, on a piano that says
+     * `!hybridproto=1`) the board guard's three counters since start, amber for a stray output switched off or a board
+     * re-initialised ([Hybrid.attention], the rule [Attention] says them by), the repeat period, the keys held now and the
+     * hold watchdog; then every other fact it gives, under its own name.
      */
     fun pianoFacts(
         mode: Mode,
@@ -290,12 +294,16 @@ object SystemCopy {
         } else {
             Fact("Bluetooth", joined(linkWord(link), ready?.rssi?.let { "${signed(it)} dBm" }), connected = link is LinkState.Connected)
         }
+        val guard = ready?.facts?.takeIf(Hybrid::supported)?.let { facts ->
+            Hybrid.COUNTERS.map { name -> fact(guardLabel(name), Hybrid.count(facts, name)?.let(::sinceStart), Hybrid.attention(facts, name)) }
+        }.orEmpty()
         val named = listOf(
             fact("Firmware", ready?.let { d -> d.fw?.let { joined(it, d.ota) } }),
             fact("Power boards", boardsLine, boardsAttention),
             bluetooth,
             fact("Pedal board", ready?.pedalBoard?.let(::capital)),
             fact("I²C errors", ready?.i2cFails?.let(::count)),
+        ) + guard + listOf(
             fact("Repeat period", ready?.repeatMs?.let { "$it ms" }),
             fact("Keys held now", ready?.active?.let(::count), heldAttention),   // amber while a key is held on (v1.23 — M55)
             fact("Hold watchdog", ready?.trips?.let { "${count(it)} ${if (it == 1L) "release" else "releases"} since start" }),
@@ -303,6 +311,12 @@ object SystemCopy {
         val others = ready?.facts.orEmpty().filterKeys { it !in SHOWN_FACTS }.toSortedMap().map { (name, value) -> Fact(name, value) }
         return named + others
     }
+
+    /** M89: a board guard counter's name, as Firmware and status has it ("Boards re-initialised"). */
+    fun guardLabel(name: String): String = PianoSettings.facts.first { it.name == name }.label
+
+    /** M89: a counter since the piano started, "3 since start" (as the hold watchdog's "releases since start"). */
+    fun sinceStart(n: Long): String = "${count(n)} since start"
 
     /** The link as the Bluetooth row says it; under the piano's lock (v1.25 — M58), why it can't be used. */
     fun linkWord(link: LinkState): String = when (link) {
@@ -479,5 +493,6 @@ object SystemCopy {
         "lockproto", "lock", "auth", "nonce", "guest", "claim",
         "ledcolorproto",   // M80: the LED colour's marker, which the Lights page answers by showing its rows
         "ledrestproto",   // M81: the strip's rest, likewise (Between pieces)
+        Hybrid.PROTO, Hybrid.WRITES_FIXED, Hybrid.STRAYS_FIXED, Hybrid.BOARDS_FIXED,   // M89: the board guard's, named above
     )
 }

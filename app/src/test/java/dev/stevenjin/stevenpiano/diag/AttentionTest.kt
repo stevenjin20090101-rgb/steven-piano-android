@@ -11,6 +11,7 @@ package dev.stevenjin.stevenpiano.diag
 
 import dev.stevenjin.stevenpiano.ble.LinkState
 import dev.stevenjin.stevenpiano.instruments.InstrumentKind
+import dev.stevenjin.stevenpiano.piano.Hybrid
 import dev.stevenjin.stevenpiano.piano.PianoState
 import dev.stevenjin.stevenpiano.web.relay.CloudStatus
 import org.junit.Assert.assertEquals
@@ -101,6 +102,31 @@ class AttentionTest {
         assertNull(PianoDiag.of(InstrumentKind.StevenPiano, LinkState.Disconnected, facts))
         assertNull(PianoDiag.of(InstrumentKind.MidiPiano, LinkState.Connected("FP-30X", 0), facts))
         assertNull(PianoDiag.of(InstrumentKind.StevenPiano, LinkState.Connected("Steven Piano", 247), PianoState.Unsupported))
+    }
+
+    @Test
+    fun `the board guard - a stray output or a re-initialised board needs attention, a corrected write never (M89, 2_1_8)`() {
+        val guard = arrayOf("hybridproto" to "1", "i2cfix" to "37", "strayfix" to "0", "chipfix" to "0")
+        assertTrue("writes corrected are the guard doing its job", piano(*guard).isEmpty())
+        assertEquals(
+            "after a missing board, strays then boards",
+            listOf(
+                Attention.Item(Attention.Part.Boards, "A power board is missing"),
+                Attention.Item(Attention.Part.Guard, "The board guard switched off a stray output"),
+                Attention.Item(Attention.Part.Guard, "The board guard re-initialised 2 boards"),
+            ),
+            piano(*guard, "strayfix" to "1", "chipfix" to "2", "boards" to "ok,ok,missing,ok,ok,ok,ok"),
+        )
+        assertEquals("The board guard switched off 3 stray outputs", piano(*guard, "strayfix" to "3").single().text)
+        assertEquals("The board guard re-initialised a board", piano(*guard, "chipfix" to "1").single().text)
+        assertTrue("no marker: a 2.1.7 piano's facts say nothing of a guard", piano("strayfix" to "3", "chipfix" to "1").isEmpty())
+        assertTrue("what doesn't read is no count", piano("hybridproto" to "1", "strayfix" to "x", "chipfix" to "-1").isEmpty())
+        // Since the piano started, whatever the 24 V does now: the 24 V off doesn't excuse them as it does missing boards.
+        val off = items(Attention.Inputs(reading = calm, piano = PianoDiag(mapOf(*guard, "chipfix" to "1")), railOff = true))
+        assertEquals(listOf(Attention.Part.Guard), off.map { it.part })
+        // The same rule colours the counters (Firmware and status, the System page): never Writes corrected.
+        val facts = mapOf(*guard, "i2cfix" to "5", "strayfix" to "1", "chipfix" to "0")
+        assertEquals(listOf(false, true, false), Hybrid.COUNTERS.map { Hybrid.attention(facts, it) })
     }
 
     @Test
