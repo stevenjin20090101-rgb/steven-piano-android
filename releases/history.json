@@ -553,7 +553,11 @@
     "versionCode": 61,
     "versionName": "1.50",
     "notes": "With piano firmware 2.1.8: Full force after the strike (a soft note uses PWM only while the hammer is thrown, then holds at full power), Loudest step at full power, and Board guard (every write to the power boards is checked, and outputs that shouldn't be on are switched off), each off until switched on. Firmware and status shows the guard's counters, in amber when it had to switch off a stray output or reset a board.",
+    "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.50/steven-piano-1.50.apk",
+    "sha256": "37084f6647d98abf8a7e5643369af13303fd40316ea8c4c6c65b1bdf6f24d770",
+    "sizeBytes": 14638063,
+    "minSdk": 26,
     "tag": "v1.50",
-    "draft": true
+    "publishedAt": "2026-12-05"
   }
 ]
