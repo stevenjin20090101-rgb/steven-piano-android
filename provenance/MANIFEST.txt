@@ -5,12 +5,12 @@
 
 cb0ae805ea2d82b41bf921fdf79382e17197653ee23c65ce75c4031925c7203c  .gitignore
 c7a45327e0a664a8ea2914c113abd327465f06233e3f90eb0ed1c50ee8c61ca9  AUTHORS
-add89e900794c5d4f49773a6c4d21661d4e94838b74cc02314443ef1f39dff55  BUILD_SPEC.md
-751473212c75f7bf4c31f740c2b5e295ff8bf50a598a2b5630570f20dfd1864f  DESIGN.md
+773281fa89154ca2e7e03a4a3b4a3e8076b0d9c639024e5fe53703538f98464a  BUILD_SPEC.md
+ec2ff20c8b09820311a5381120166a275f1b991b397b87905a4fd657883da4ac  DESIGN.md
 8fd886face2eb6212f28f4d89f19f8b0170b398b56dc38ca51b2f93cd65646a6  LICENSE
 0105a012f251da8d5994e8be96da68a93ab9238ddbba266b56e0e87132112a1e  PROVENANCE.md
-bffa7e926d17e33edd682951ee1e99e04c7752c04d646a30c494fbbd0c4186c7  README.md
-fafd379386c0a53815c2e2f1deb6b3f6445e3e8b6b6829497160a286ff00346c  app/build.gradle.kts
+f9a3a555ccf7c08ecd6e0bf6951c2202fde4afa09994ed61b6c8206aa9ccfd4a  README.md
+4aef8c380d92ac174aec8bfd8a5195062598add0c2cd9d5bf2fd172ebdc73f52  app/build.gradle.kts
 f94accd7845df0fb3f72b64e557f3f5be107e051e5021c29014763f1ad120e2f  app/lint.xml
 6b7f994b74ba959befd433a63b89556d428ad9dcef74bb1dff76a179cde45610  app/proguard-rules.pro
 73b37e38ae9ea3d6c5bf03a67cd5c097588670b54133c86c1f5d41d1b813d599  app/src/debug/AndroidManifest.xml
@@ -18,10 +18,10 @@ e55cc6e6b31e0ba44281b6bfbccd0c4801034558b11891616302b417a1fd3275  app/src/debug/
 c2e44bddc4d35bd5d976683f09160ac40697d7fc48525df0a5a960e51438415b  app/src/debug/java/dev/stevenjin/stevenpiano/audio/EmulatedStrikes.kt
 d49662de925c7d2eb6d7f2bffd02f07c19618284fa5f9a38039694c3ffe266a2  app/src/debug/java/dev/stevenjin/stevenpiano/audio/FakeMicrophone.kt
 a8f9677673fe6e28f9a8d1cfe1d284d372605477147b9edfefd613736a9ad08f  app/src/debug/java/dev/stevenjin/stevenpiano/audio/MicrophoneStandIn.kt
-b4a114d2b123b47754a663d4555cdff9e44b916a7020506cc1325cbfaef467db  app/src/debug/java/dev/stevenjin/stevenpiano/ble/EmulatedConsole.kt
+252e82a53e4ddd9c94802e21f5dca9ec2fc62c110aabe60ff71b42365dea9641  app/src/debug/java/dev/stevenjin/stevenpiano/ble/EmulatedConsole.kt
 9a21a3e8805ea69714bc429426fdfbafa1fa781dc5ec3afb09a7f6de2b8de99d  app/src/debug/java/dev/stevenjin/stevenpiano/ble/EmulatedLock.kt
 dd74b1146858394b9eeb64560942d3833e3b3011b8d39b8b0ed0fa5e49bc1f4a  app/src/debug/java/dev/stevenjin/stevenpiano/ble/EmulatedOta.kt
-e7d7e3819bf2f4822cbb85ab83c0fef493e66f91b425ea108155aec3aa33d943  app/src/debug/java/dev/stevenjin/stevenpiano/ble/EmulatedPianoLink.kt
+41574979162a7bb1256516e6e5abbcb2c826384f77359f18d41106d6df3748af  app/src/debug/java/dev/stevenjin/stevenpiano/ble/EmulatedPianoLink.kt
 674ac1043d0abf54235ed38a839001ac57a04aff3150331e208b55faedba48ab  app/src/debug/java/dev/stevenjin/stevenpiano/ble/OtaPiano.kt
 e1e0dd1480e0c376e7fbece44146696535f5696c5f27fad08a865b9dd56e8ea3  app/src/debug/java/dev/stevenjin/stevenpiano/debugmidi/TestMidiDeviceService.kt
 10ec9b1fa3ea1eea1b91f49da79c1908eb0548611ec4e4d10debcf40edb03ce7  app/src/debug/java/dev/stevenjin/stevenpiano/firmware/FakeOta.kt
@@ -53,7 +53,7 @@ d4a7483e62516e2f6fd1a6fdf9ffdb2d39fdc15ff82d475eb094a3e910eb1501  app/src/main/a
 eb578e57f351113af8f6f809aa913ecb5e97974834d26b7bcd22f032277e8c98  app/src/main/assets/web/studio.js
 88c8f58709bb013be608fb8c67816ca2b3eb3de35a5656cdc5ffe0e4ea69981c  app/src/main/assets/web/style.css
 67aa6b6627f2193c409b76562f9312268d2570ef765a60f4c732d67d96dbef1e  app/src/main/assets/web/system.css
-c53f3cdfa1f30acda97183b53a9dc3c6809f855ea7c618ba3b842aa75ec7020d  app/src/main/assets/web/system.js
+56697785ea75e9bb853cc9225265a91604fe8725a45288a21acdc895899cfeb6  app/src/main/assets/web/system.js
 485e6f62be6ccf3eb5521e674eb7f1800d57452ab63e79e03c61b341b61fc480  app/src/main/assets/web/ui.js
 772af489b370d78c53eb9767188752a9287b027ec132df0414b1d10c3cabe727  app/src/main/assets/web/upnext.js
 14825c90b3dc790923304c405790504f8607a04c23b3cab253e6a351b5038a67  app/src/main/assets/web/views.js
@@ -65,7 +65,7 @@ edde51210be9cd13d5da05e78c49139e98c82d3fe26a0f3801c782b5d9675bc4  app/src/main/j
 559e20d1ded2b67b31949b9770279e5fd5b540fadf91d3fcd6738654a4cc5ea1  app/src/main/java/dev/stevenjin/stevenpiano/LibraryWiring.kt
 e5bcf7a506d6e5db35362f4952202b515694d9b37cec2553848cb105a280afa9  app/src/main/java/dev/stevenjin/stevenpiano/MainActivity.kt
 49ff9443e35d5aa085749389ccda49b3dd6ddeb519a473941c573bbd1ae8af03  app/src/main/java/dev/stevenjin/stevenpiano/PowerWiring.kt
-51b7837bef970fb26677c1ef991a0ab969d0b00c44c79f14b0dc9acacc17713d  app/src/main/java/dev/stevenjin/stevenpiano/Provenance.kt
+4933a789abe294675d8694562d75ca6a6a9303df73971bae461001dedc3eb82d  app/src/main/java/dev/stevenjin/stevenpiano/Provenance.kt
 2efdd52b8a15b0b2e27424a60af1e964183345561fd965cefbec37c7c2784298  app/src/main/java/dev/stevenjin/stevenpiano/RemoteActions.kt
 204effd02706c126574c9bfec25f3538924db987a124880acf33defb5186393b  app/src/main/java/dev/stevenjin/stevenpiano/SafetyWiring.kt
 1ee55244eca6c9cc838d2d3fb7c5806ab7bf6d17e83fd01e857740adf288bc2a  app/src/main/java/dev/stevenjin/stevenpiano/SharedFiles.kt
@@ -168,7 +168,7 @@ e54a2c863e9236a1e207e39d6b9e98fd1f9248bfc598ae3231ec95e35075ecf4  app/src/main/j
 3baced1ed3c024c4feb3c2a0808ca1b47c4895e17b2ec7e26154214cd9f028c9  app/src/main/java/dev/stevenjin/stevenpiano/data/sort/Plays.kt
 3a7a9746c073f983aba5f2c7331577bced6306d8767a954157b29d0a97879985  app/src/main/java/dev/stevenjin/stevenpiano/data/sort/StatsBackfill.kt
 508714ffe7d2bc1980edac48568eb6fe6a0a7b51b2d8e4f60db8bb84857dc625  app/src/main/java/dev/stevenjin/stevenpiano/data/sort/WorldRanks.kt
-bf1b7b23fd95c1a6df6662785646a1fc6ff0b45cb741b6f54fab11ac5764690a  app/src/main/java/dev/stevenjin/stevenpiano/diag/Attention.kt
+efa8114776aa4efa1517c40371ece7b0863e15226603deb85690f0a641c778cf  app/src/main/java/dev/stevenjin/stevenpiano/diag/Attention.kt
 a96984a707bf731c476896b14972e1a68989a652adc81085ace4864cdee170e8  app/src/main/java/dev/stevenjin/stevenpiano/diag/CrashReports.kt
 102e9ce8fc5c729d8bbeec8304e7ad94f019658c2fd0fa59d45281acb971f28c  app/src/main/java/dev/stevenjin/stevenpiano/diag/Diagnostics.kt
 fa35cf5a719087530b5d1c848fa9e0d2d628be74e4c443137c44edea08189b4d  app/src/main/java/dev/stevenjin/stevenpiano/diag/DiagnosticsExporter.kt
@@ -216,6 +216,7 @@ b5a47c5acdc0c4a0d07c02b873da144425e33c32dc9eda21a1886bfa7dcd79bd  app/src/main/j
 ef91615fbde8045dca00043a2ec63546ab820dca5efe6116ff58064120555b9f  app/src/main/java/dev/stevenjin/stevenpiano/net/WikipediaClient.kt
 549cae46ac29b5b268d2057233fbd2c8623c0133a69518d91b308dc28a1edf18  app/src/main/java/dev/stevenjin/stevenpiano/net/WikipediaUrls.kt
 0beb8ae28001252f1c9a29e7cdc8e0d9d28f5826e8e0d6800b768aa7bf815dbe  app/src/main/java/dev/stevenjin/stevenpiano/piano/BoardAddress.kt
+beb686a200edacd11d21e86fe7aca61f8d8434d61c6d7735b188122abbb4176e  app/src/main/java/dev/stevenjin/stevenpiano/piano/Hybrid.kt
 3f8067ceb98605d505dd84fb54ff03d0c4ed3d0e0f7c13e7f6a0726a4a85f233  app/src/main/java/dev/stevenjin/stevenpiano/piano/LedColour.kt
 99da89a5d227b3e57cd4950504cf7e495c3ce9f7c2fa6c7c3671c070805e9058  app/src/main/java/dev/stevenjin/stevenpiano/piano/LedColourKeeper.kt
 a7708a3e15f46462daf3385741e7fe86cf60e9183ec246d44695f9a99f8dd9ad  app/src/main/java/dev/stevenjin/stevenpiano/piano/LedRest.kt
@@ -224,8 +225,8 @@ f9c62aa42225d86ea7457a01daf5eaf129c998c8c52d69759982bc6b6e382c82  app/src/main/j
 b9c773e2086bb6408f2709ca348e869555a109f76efe1972e4af6c3a68563843  app/src/main/java/dev/stevenjin/stevenpiano/piano/LockKeys.kt
 0b4345797b23764360130a43e50c7879507702fa488730125cf8af4b9603347f  app/src/main/java/dev/stevenjin/stevenpiano/piano/LoudnessSteps.kt
 e53c7b912f3a10b60813d540ecaf033e9d33fc18845f281d68a361ab032b6f8c  app/src/main/java/dev/stevenjin/stevenpiano/piano/PianoLock.kt
-099c1dbbc6d4ec0639297b4cfcc6f21be83d94d26cba10bc9e9cd29491f60072  app/src/main/java/dev/stevenjin/stevenpiano/piano/PianoSettings.kt
-b1e45058b3b35cd506fa8b27355abca1c283c78614dcafc5c58b30b0665d4beb  app/src/main/java/dev/stevenjin/stevenpiano/piano/PianoSettingsRepository.kt
+6cf11b3675f7c9c160e5ae38b7e0c773f8e1812fa5fee9bbde2b23261db452c0  app/src/main/java/dev/stevenjin/stevenpiano/piano/PianoSettings.kt
+8469304aec1b9a8c5d604d8dbabf10962cab3f4da48a19135df5785bd6f94634  app/src/main/java/dev/stevenjin/stevenpiano/piano/PianoSettingsRepository.kt
 c329ca2c6e78a472f1fae7358799894eccfc1b87d60ee2f82c2d2e2e83e04b06  app/src/main/java/dev/stevenjin/stevenpiano/piano/StrikeBypassKeeper.kt
 af8c8722cecd570862c809a6eaa14f4c320d7c0a6483f018b58dcca15c7c490e  app/src/main/java/dev/stevenjin/stevenpiano/piano/StrikeTiming.kt
 dd283664e471a55e6e0b45298f9678b55260cbe436694cdc199c8f27ca48837c  app/src/main/java/dev/stevenjin/stevenpiano/player/Dynamics.kt
@@ -355,10 +356,10 @@ d5a925c21f380b11866823178485b719629e0395d90a98e1270aff14380ef9df  app/src/main/j
 b9d60f279c27246d6eba3b4653e72cd295fa0717da189b45dcae9f69605ede06  app/src/main/java/dev/stevenjin/stevenpiano/ui/Routes.kt
 62607ddfb372b5a1fbbfb15a5e5c1477bff26e24f67fa31b01a2b08f86d2c905  app/src/main/java/dev/stevenjin/stevenpiano/ui/SafetyCopy.kt
 98871425f8711a2e0d3dc718724a633c44e1eec140f11ee7cdc19d3f007ec8a7  app/src/main/java/dev/stevenjin/stevenpiano/ui/Sentences.kt
-3561d69b6fcb93c6fcc5daa24779c3da61e1b7cd9f509424ccba941f28cef7e7  app/src/main/java/dev/stevenjin/stevenpiano/ui/SettingNotes.kt
-39ee0341e0e10400760d31bf0efdfc08625a456d4802e5b54a129ba7eb02b924  app/src/main/java/dev/stevenjin/stevenpiano/ui/StepsCopy.kt
+5ca48781b339762de046bdbf351131e17c752856fb139241d73282ac7c1fe414  app/src/main/java/dev/stevenjin/stevenpiano/ui/SettingNotes.kt
+57f07a4828f50aefaa79087413370481fb20106bf7565a7edf21c1f9ff2e9618  app/src/main/java/dev/stevenjin/stevenpiano/ui/StepsCopy.kt
 4452e12d14621c0cae9d118ca48ac73c4b40e901f4ed9f5d354aa06a6f1e01fb  app/src/main/java/dev/stevenjin/stevenpiano/ui/StudioCopy.kt
-b746dd37b90a988ffb005453741df0a9d17dedc2237421496a4c733aeeecfe6c  app/src/main/java/dev/stevenjin/stevenpiano/ui/SystemCopy.kt
+72be4c107af5279f63ee37241e820188700405f916f80d36aa44f26a40c87cd3  app/src/main/java/dev/stevenjin/stevenpiano/ui/SystemCopy.kt
 fce3af2d96db2945718b55a285453ddfe15a0ee9189391fa0c58937e5502efe9  app/src/main/java/dev/stevenjin/stevenpiano/ui/TabletSoundCopy.kt
 635c52bd854de0fe8abb170372fd79536c9096e2d4f3eaafba7568f671f89d87  app/src/main/java/dev/stevenjin/stevenpiano/ui/UpdateCopy.kt
 618b0c89549d97b4b75cc865f613b506cc18ed4c23c1134ddfa8d7caa49f9894  app/src/main/java/dev/stevenjin/stevenpiano/ui/components/ArtBackdrop.kt
@@ -467,10 +468,10 @@ b6c188633db93015cb14172cb1c94b4135f68a8a35452cec0616a4089970f2c9  app/src/main/j
 ab561b73302c24fad1306a8bfa7792e9cf18d5469adb9c7da44cd1bdfa17557d  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/MidiPickerSheet.kt
 7ff61b48e0bb08085255d8518ce94ed6355cec1180dec88d1229bc4f7174560e  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/PageRows.kt
 a9807f4f9d12c8091716b77d815ede963de90d467554741be569386586591f9a  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/PianoScreen.kt
-51b4f5739cd9a9065fa8dddf338767bbc81b1118844109895df08b370bdddd65  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/PianoSettingRows.kt
+78d6799cfe13747a28f3d136beeb6ea2071f3178af050a972f09ee927b9fa085  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/PianoSettingRows.kt
 8afc9500cf2bb9790b073e13874aea26f5636ad55c2025f9f4f32d42a3f9f723  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/PianoViewModel.kt
 5f14de59e3b9030754e1f53ff54f3d7d4c75529a917527755e8e5ac50f80135f  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/SettingAnchors.kt
-a4f4813ac82dc8e10f2ae3a90af337b6eb1724d94753a5ae37860415e868eab0  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/SettingsIndex.kt
+7a2c74a6fb4cc15eab78e96e2b57728ee94329467fccf92567cb6e0acaa5353d  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/SettingsIndex.kt
 9abb95921ebf145e68e753d1f9578da0a70157723c76d3a2a019e2e108e1649b  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/SettingsSearch.kt
 7236648bcc659310d83a85a1da566a175aa661133bd4f45b93049fdf9fb37f96  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/UpdateRow.kt
 0363bf24575750b62d64383faf11bb58e7b726d4254b2e63bffbd90a5df222f2  app/src/main/java/dev/stevenjin/stevenpiano/ui/screens/piano/pages/CloudSection.kt
@@ -634,7 +635,7 @@ d7eb64f47542bb5eb99c7e4b21d30be9394b2e793fb58a482b0316207c20f9a3  app/src/test/j
 7174999325cdc4dd636622e6d331d985b9b8280da1b1671017cc057ac25d4311  app/src/test/java/dev/stevenjin/stevenpiano/audio/TabletSoundTest.kt
 a886efa8ad91595749346c8e585bc4165e1fdf2c1e5ff2fd516538dfdab141d7  app/src/test/java/dev/stevenjin/stevenpiano/audio/Tones.kt
 21b8979fdb24c5acc3ea0332ef65c53e65ce8b9aaa19beaf791c4b278e2dac2b  app/src/test/java/dev/stevenjin/stevenpiano/ble/BleMidiFramerTest.kt
-bc176a0cbe972f2f90b6fa04cf2ae28fb0d7487a73a8e573544b62999ffe64fd  app/src/test/java/dev/stevenjin/stevenpiano/ble/EmulatedConsoleTest.kt
+bc3cfdf3721c85876a0af1ff8ab8c95cfca1e15b78c6bbb19785f13fd1b688c8  app/src/test/java/dev/stevenjin/stevenpiano/ble/EmulatedConsoleTest.kt
 6527b73194751507659f4b12436eafd39a727de0b631aaaecddfd56df8fa17bc  app/src/test/java/dev/stevenjin/stevenpiano/ble/FakePianoLink.kt
 4222f12ffb2364ae89d71f6c1e7ba267544cd1e628c4ac19a1d9bb7adde669e7  app/src/test/java/dev/stevenjin/stevenpiano/ble/FakeRadio.kt
 a81a52b47b99ac3ad7e9ed6a9a88b2c809a6713717a847aa49d0598a6e6a7a5a  app/src/test/java/dev/stevenjin/stevenpiano/ble/FirmwareBleMidiParser.kt
@@ -690,7 +691,7 @@ cd1f8f7cdadc5a8846f7b393608a7aaba8b3092fc2ac42956194f6215ac9c70a  app/src/test/j
 f057d8f1069179b7563106c5b66506454beab5a8c9c9750b4d64de8c9c72e714  app/src/test/java/dev/stevenjin/stevenpiano/data/sort/PieceOrderTest.kt
 cecd0fd216d370bec0229b0bffbde63ddca7b23b577148f3180c8f0d0059b0f5  app/src/test/java/dev/stevenjin/stevenpiano/data/sort/PieceStatsTest.kt
 39229df657fb60afba15a711482518aa8ad06bb1d9780315cac1a1db9db200ba  app/src/test/java/dev/stevenjin/stevenpiano/data/sort/WorldRanksTest.kt
-73d0c66fdc067f2357b7b8f734de3c91345b79554b5f85d63fd9c643e802afc0  app/src/test/java/dev/stevenjin/stevenpiano/diag/AttentionTest.kt
+96c67930a930395e2fbff3277efbd959e3a3ad75d305ba8310221f8fba679549  app/src/test/java/dev/stevenjin/stevenpiano/diag/AttentionTest.kt
 61bcc14644b9a40848758beba48ee0844da9da997fcca2a59e55809a8d2f1bd3  app/src/test/java/dev/stevenjin/stevenpiano/diag/CrashReportsTest.kt
 179e40a88cb475c649bbdf57b46f8256cf29df0075e154647927234d7733122a  app/src/test/java/dev/stevenjin/stevenpiano/diag/DiagnosticsExporterTest.kt
 314fbae44edad5fcf62dd8245b6d35e795f13be1693ce1e36b0debc3c0f01793  app/src/test/java/dev/stevenjin/stevenpiano/diag/LinkLogTest.kt
@@ -734,8 +735,8 @@ c317ff52aafb1c1d60626dd9f67c12bc45355130320c09654be1ffbb4df38a34  app/src/test/j
 a6938d3dc2e7e5f3f01df79ab50270d9927721c8f90967bbe1f52f02725d0b65  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoAskRestartTest.kt
 b2ff50a78c9955429ef5a2c9b6f985b8295409f68079b6d457d00dd6459225e5  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoAskTest.kt
 edaae66b4c65cfe152f9e9115fa04be99091042e207a18cb2bb02fef44417e3d  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoLockTest.kt
-e9292c480bb1fbdad6366e175c72c98f653fa56aa0c76ecb16b78dddc8da2d11  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoSettingsRepositoryTest.kt
-f10318815254b5a32353fcb5bdbadd242900768fa624b72e32450a4d7fc5ccd3  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoSettingsTableTest.kt
+74da397fd74faf3906fa8e6b039271c1723bf3b6dfe6325f849357cccdfb25f0  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoSettingsRepositoryTest.kt
+c29f986b6384208540617fca967f6887f60c45063f1d81511fac11e886291b27  app/src/test/java/dev/stevenjin/stevenpiano/piano/PianoSettingsTableTest.kt
 56690ad2637662962109494efff7806e8b1fd890b19d6592ac0c49721f912203  app/src/test/java/dev/stevenjin/stevenpiano/piano/StrikeTimingTest.kt
 9b7114d43572d90d115234c3f725609139794885999e6b4d21c38e5b13b0bf12  app/src/test/java/dev/stevenjin/stevenpiano/player/DynamicsTest.kt
 b4157c0efe21ca574696dfd86f7443e176d0f1b0bd7c25dab9371eb71af8687c  app/src/test/java/dev/stevenjin/stevenpiano/player/ExpressionTest.kt
@@ -852,7 +853,7 @@ d93cbda4de4ec66699cffe7ab2345b89571f4277c6ff5e7411bc95438b6535e5  app/src/test/j
 7d41a3e58f4d1b170e5250b358fa5b8307d849aaf51f825f30dfb6576c1810a2  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/nowplaying/RollClockTest.kt
 3d94ab8ebb2d328b19f3267cf99c06a791d3db3a77b1d8ecb6713ab73c71b75d  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/nowplaying/TransportFloatsTest.kt
 c0c64d06a60c5a39b7e98e8c1733b1c04c567eb9fff490b05769d5e2def97c65  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/piano/GroupSummariesTest.kt
-fba8ec11ed2cd763dbdf470d12c615efdb135b7be29e7f9f8d533137896d3350  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/piano/PianoPagesTest.kt
+42650344630ebd87a4e54613891b6700fc4cd94c50ba835bee8833ef8f89e274  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/piano/PianoPagesTest.kt
 721832f60e77a2cb54be59dcc8cb7ce1da8abce80feab94b4f5716ed7dc552b5  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/piano/SettingsIndexTest.kt
 37bc3b30cc31e8c3f048cfa42c99d29dddd1acfe728bd2c6364a995d21113a4d  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/piano/pages/CloudCopyTest.kt
 be96ffd18593ef36dfba47cf6a8474a038665216d1246be6562fb37446ddd096  app/src/test/java/dev/stevenjin/stevenpiano/ui/screens/piece/PieceNotesChoiceTest.kt
