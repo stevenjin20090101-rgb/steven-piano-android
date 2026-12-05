@@ -548,5 +548,12 @@
     "minSdk": 26,
     "tag": "v1.49",
     "publishedAt": "2026-12-04"
+  },
+  {
+    "versionCode": 61,
+    "versionName": "1.50",
+    "notes": "With piano firmware 2.1.8: Full force after the strike (a soft note uses PWM only while the hammer is thrown, then holds at full power), Loudest step at full power, and Board guard (every write to the power boards is checked, and outputs that shouldn't be on are switched off), each off until switched on. Firmware and status shows the guard's counters, in amber when it had to switch off a stray output or reset a board.",
+    "tag": "v1.50",
+    "draft": true
   }
 ]

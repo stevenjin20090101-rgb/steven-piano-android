@@ -385,3 +385,7 @@ System (`diagFacts`); *Read status* now asks only for live facts the dump listed
 whether the 24 V is on; `!i2cfix` never is. The power watches are unchanged: `BoardWatch` already counts each held key at
 full-power watts, so the window and `topfull` are covered; the `!i2cfails` cut is untouched (the guard's read-backs count
 apart). Emulator: `debug.stevenpiano.hybrid none` makes a 2.1.7 piano; `debug.stevenpiano.guardfix` seeds the counters.
+
+## The release: 1.50 (versionCode 61)
+
+With piano firmware 2.1.8: Full force after the strike (a soft note uses PWM only while the hammer is thrown, then holds at full power), Loudest step at full power, and Board guard (every write to the power boards is checked, and outputs that shouldn't be on are switched off), each off until switched on. Firmware and status shows the guard's counters, in amber when it had to switch off a stray output or reset a board.
