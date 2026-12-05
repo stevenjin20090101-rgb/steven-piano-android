@@ -72,6 +72,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * `adb logcat -s PianoLink`), and a bypass the link ends says so. `adb shell setprop debug.stevenpiano.strikelag 62` gives
  * key 60 a steptable row and a delay row whose largest is 62 ms as the next connection starts (a bench test's result), so
  * Notes on time has a lag once it is on with Full power off; `debug.stevenpiano.pianist none` makes it a 2.1.6 piano.
+ * The hybrid and the board guard (M89, firmware 2.1.8): it takes `strikewin`, `topfull` and `i2cguard` and says
+ * `!hybridproto=1`, `!i2cfix`, `!strayfix` and `!chipfix`; each of those lines is logged with its reply and what the piano
+ * holds ("Hybrid: strikewin 100 → … fixed: !i2cfix=0, …", `adb logcat -s PianoLink`). The counters stay 0, as nothing is
+ * garbled here: `adb shell setprop debug.stevenpiano.guardfix 12,1,0` sets `!i2cfix`, `!strayfix`, `!chipfix` as the next
+ * connection starts (one in amber on the pages); `debug.stevenpiano.hybrid none` makes it a 2.1.7 piano.
  */
 class EmulatedPianoLink(
     private val consoleMode: () -> ConsoleMode = ::consoleModeFromProperty,
@@ -113,6 +118,10 @@ class EmulatedPianoLink(
             if (mode == ConsoleMode.Mute) return
             val answer = synchronized(emulated) { emulated.handle(text) }
             val key = text.substringBefore(' ')
+            if (key in HYBRID_KEYS && !text.startsWith("get ")) {
+                // M89: the hybrid and the board guard, logged with the reply and what the piano holds now.
+                Log.i(TAG, "Hybrid: $text → ${answer.firstOrNull()?.trim().orEmpty()}; " + synchronized(emulated) { emulated.hybridLine() })
+            }
             if (key in PIANIST_KEYS && !text.startsWith("get ")) {
                 // M87: Notes on time and its neighbours, logged with the reply and the lag the piano holds now.
                 Log.i(TAG, "Pianist: $text → ${answer.firstOrNull()?.trim().orEmpty()}; " + synchronized(emulated) { emulated.pianistLine() })
@@ -182,6 +191,12 @@ class EmulatedPianoLink(
             SystemProperty.read(STRIKE_LAG_PROPERTY).trim().toIntOrNull()?.let { ms ->
                 emulated.seedDelays(ms)
                 Log.i(TAG, "Pianist: key 60 seeded with a delay row (debug.stevenpiano.strikelag $ms): " + emulated.pianistLine())
+            }
+            emulated.hybrid = SystemProperty.read(HYBRID_PROPERTY).trim() != NO_HYBRID   // M89
+            val counts = SystemProperty.read(GUARD_FIX_PROPERTY).split(',').map { it.trim().toLongOrNull() }
+            if (counts.size == GUARD_COUNTERS.size && counts.all { it != null }) {
+                GUARD_COUNTERS.zip(counts).forEach { (name, count) -> emulated.fixed(name, count!!) }
+                Log.i(TAG, "Hybrid: the board guard's counters set (debug.stevenpiano.guardfix): " + emulated.hybridLine())
             }
         }
         console = if (mode == ConsoleMode.None) null else channel
@@ -346,6 +361,13 @@ class EmulatedPianoLink(
         private const val STRIKE_LAG_PROPERTY = "debug.stevenpiano.strikelag"
         private val PIANIST_KEYS = setOf("velsmooth", "strikecomp", "holdpwm", "holdafter", "strikebypass", "stepdelay", "fullpower", "velsteps", "steptable")
         private const val UNSET = "(unset)"
+
+        /** M89: `debug.stevenpiano.hybrid none`: a 2.1.7 piano; `debug.stevenpiano.guardfix <i2cfix>,<strayfix>,<chipfix>`: the counters. */
+        private const val HYBRID_PROPERTY = "debug.stevenpiano.hybrid"
+        private const val NO_HYBRID = "none"
+        private const val GUARD_FIX_PROPERTY = "debug.stevenpiano.guardfix"
+        private val GUARD_COUNTERS = listOf(EmulatedConsole.I2C_FIX, EmulatedConsole.STRAY_FIX, EmulatedConsole.CHIP_FIX)
+        private val HYBRID_KEYS = setOf("strikewin", "topfull", "i2cguard")
 
         /** The emulated piano's Bluetooth address, from the range RFC 7042 keeps for documentation. */
         const val ADDRESS = "00:00:5E:00:53:01"

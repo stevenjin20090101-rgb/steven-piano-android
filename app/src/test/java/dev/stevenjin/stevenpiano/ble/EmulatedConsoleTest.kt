@@ -32,7 +32,8 @@ class EmulatedConsoleTest {
         assertEquals("M85, 2.1.6: boardaddrproto and strays after those", listOf("!boardaddrproto=1", "!strays="), dump.subList(11, 13))
         assertEquals("M85: boardaddr the last row", "boardaddr=40,41,42,43,44,45,46", dump[dump.size - 2])
         assertEquals("M87, 2.1.7: compproto, strikelag and delaykeys after strays", listOf("!compproto=1", "!strikelag=0", "!delaykeys=0"), dump.subList(13, 16))
-        assertEquals("2.1.4: soft release's three gone; 2.1.5: velsteps; 2.1.6: boardaddr; 2.1.7: five more", 16 + 52 + 1, dump.size)
+        assertEquals("M89, 2.1.8: hybridproto and the guard's counters after delaykeys", listOf("!hybridproto=1", "!i2cfix=0", "!strayfix=0", "!chipfix=0"), dump.subList(16, 20))
+        assertEquals("2.1.4: soft release's three gone; 2.1.5: velsteps; 2.1.6: boardaddr; 2.1.7: five more; 2.1.8: three", 20 + 55 + 1, dump.size)
         assertTrue(dump.none { it.startsWith("softrelease=") || it.startsWith("releasepwm=") || it.startsWith("releasems=") })
         assertEquals(listOf("  unknown setting"), console.handle("get softrelease"))
         assertEquals(listOf("  unknown — soft release was removed in 2.1.4 (every key-up is a plain cut)"), console.handle("softrelease 1"))
@@ -250,5 +251,44 @@ class EmulatedConsoleTest {
         val older = EmulatedConsole(pianist = false)
         assertTrue(older.handle("dump").none { it.startsWith("!compproto") || it.startsWith("strikecomp=") })
         assertEquals(listOf("  unknown command — type 'help'"), older.handle("stepdelay 60"))
+    }
+
+    @Test
+    fun `firmware 2_1_8's hybrid and board guard - its rows, replies, refusals and counters (M89)`() {
+        val dump = console.handle("dump")
+        val bypass = dump.indexOfFirst { it.startsWith("strikebypass=") }
+        assertEquals("after strikebypass, all off", listOf("strikewin=0", "topfull=0", "i2cguard=0"), dump.subList(bypass + 1, bypass + 4))
+        // Replies and refusals word for word (BLE_SETTINGS.md › "The hybrid (2.1.8)", src/main.cpp); Full power is on here.
+        for (refused in listOf("1", "39", "301", "-40", "100ms", "on")) {
+            assertEquals(refused, listOf("  strikewin out of range (0 or 40..300 ms)"), console.handle("strikewin $refused"))
+        }
+        assertEquals(listOf("  strikewin = 100 ms: a soft key goes to full power 100 ms after its strike (shows once fullpower is 0)"), console.handle("strikewin 100"))
+        console.handle("fullpower 0")
+        console.handle("holdpwm 900")
+        assertEquals(listOf("  strikewin = 40 ms: a soft key goes to full power 40 ms after its strike (holdpwm not used while this is on)"), console.handle("strikewin 40"))
+        console.handle("holdpwm 0")
+        assertEquals(listOf("  strikewin = 300 ms: a soft key goes to full power 300 ms after its strike"), console.handle("strikewin 300"))
+        assertEquals(listOf("strikewin=300"), console.handle("get strikewin"))
+        assertEquals(listOf("  strikewin = 0: a key is held at its strike level"), console.handle("strikewin 0"))
+        assertEquals(listOf("  topfull out of range (0 or 1)"), console.handle("topfull 2"))
+        assertEquals(listOf("  topfull = 1: the top loudness step strikes at full power"), console.handle("topfull 1"))
+        console.handle("velsteps 0")
+        assertEquals(listOf("  topfull = 1: the top loudness step strikes at full power (shows with fullpower 0 and velsteps 2..8)"), console.handle("topfull 1"))
+        assertEquals(listOf("  topfull = 0: the top step strikes at its own PWM"), console.handle("topfull 0"))
+        assertEquals(listOf("  i2cguard out of range (0 or 1)"), console.handle("i2cguard yes"))
+        assertEquals(listOf("  i2cguard = 1: every coil write is read back, and the boards are scrubbed for stray outputs"), console.handle("i2cguard 1"))
+        assertEquals(listOf("  i2cguard = 0: writes as before, no read-back"), console.handle("i2cguard 0"))
+        // The counters: 0 until a test (or the emulator's property) sets them; `get` with or without the "!".
+        console.fixed("strayfix", 2)
+        console.fixed("chipfix", 1)
+        assertEquals(listOf("!strayfix=2"), console.handle("get strayfix"))
+        assertEquals(listOf("!chipfix=1"), console.handle("get !chipfix"))
+        assertTrue(console.handle("dump").containsAll(listOf("!hybridproto=1", "!i2cfix=0", "!strayfix=2", "!chipfix=1")))
+        assertTrue(console.handle("status").any { it.startsWith("  hybrid (2.1.8): strikewin=0 ms (off)  topfull=0  i2cguard=0  fixed: writes=0 strays=2 chips=1") })
+        // 2.1.7 and earlier: none of it.
+        val older = EmulatedConsole(hybrid = false)
+        assertTrue(older.handle("dump").none { it.startsWith("!hybridproto") || it.startsWith("strikewin=") || it.startsWith("!chipfix") })
+        assertEquals(listOf("  unknown command — type 'help'"), older.handle("strikewin 100"))
+        assertEquals(listOf("  unknown setting"), older.handle("get !chipfix"))
     }
 }

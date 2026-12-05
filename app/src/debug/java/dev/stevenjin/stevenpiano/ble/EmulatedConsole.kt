@@ -39,6 +39,11 @@ import java.util.Locale
  * `velsteps` 2..8 and no bypass allow; else 0) and `!delaykeys` after `!strays`. Every reply and refusal is 2.1.7's word
  * for word (`firmware/docs/BLE_SETTINGS.md` › "Playing like a pianist (2.1.7)", firmware acbacc0). Nothing is delayed:
  * the emulator plays nothing.
+ * With [hybrid] too (M89, firmware 2.1.8, the default; `~/.claude/plans/hybrid-firmware-2.1.8-brief.md`): `strikewin`,
+ * `topfull` and `i2cguard` after `strikebypass`, all off, saved; and `!hybridproto=1`, `!i2cfix`, `!strayfix`, `!chipfix`
+ * after `!delaykeys` (where 2.1.8 lists them, after `!calat`, which this stand-in doesn't report). The counters stay 0
+ * unless [fixed] sets them (the emulator plays nothing, so nothing is garbled). Every reply and refusal is 2.1.8's word for
+ * word (`firmware/docs/BLE_SETTINGS.md` › "The hybrid (2.1.8)", `src/main.cpp`).
  */
 class EmulatedConsole(
     facts: Map<String, String> = DEFAULT_FACTS,
@@ -50,6 +55,8 @@ class EmulatedConsole(
     var boardAddr: Boolean = true,
     /** M87, firmware 2.1.7: playing like a pianist (smooth steps, Notes on time, the lighter hold, the bypass). */
     var pianist: Boolean = true,
+    /** M89, firmware 2.1.8: the hybrid (the strike window, the top step at full power) and the board guard. */
+    var hybrid: Boolean = true,
     /** The piano's millis() for `calstrike`'s 300 ms. */
     private val now: () -> Long = { System.nanoTime() / NANOS_PER_MS },
 ) {
@@ -93,6 +100,15 @@ class EmulatedConsole(
 
     /** M87, firmware 2.1.7: each key's strike delays (ms), one per step of its `steptable` row. */
     private val delays = sortedMapOf<Int, List<Int>>()
+
+    /** M89, firmware 2.1.8: the board guard's counters since the piano started, in `dump` order. */
+    private val fixes = linkedMapOf(I2C_FIX to 0L, STRAY_FIX to 0L, CHIP_FIX to 0L)
+
+    /** M89: the board guard's counter [name] (`i2cfix`, `strayfix` or `chipfix`) now reads [count] (tests, the emulator's property). */
+    fun fixed(name: String, count: Long) {
+        require(name in fixes) { "not a board guard counter: $name" }
+        fixes[name] = count.coerceAtLeast(0L)
+    }
 
     /** A new connection (the lock's trust and nonce are each connection's own). */
     fun connected() {
@@ -138,6 +154,7 @@ class EmulatedConsole(
             name == "steptable" && stepsHere() -> stepTable(command)
             name == STEP_DELAY && pianistHere() -> stepDelay(command)   // M87, firmware 2.1.7
             name in PIANIST && pianistHere() && argument.isNotEmpty() -> pianist(name, argument)
+            name in HYBRID && hybridHere() && argument.isNotEmpty() -> hybrid(name, argument)   // M89, firmware 2.1.8
             name in SOFT_RELEASE && argument.isNotEmpty() -> listOf("  unknown — soft release was removed in 2.1.4 (every key-up is a plain cut)")
             argument.isNotEmpty() && (name in values || name == "minwhite") && has(name) ->
                 set(if (name == "minwhite") "min" else name, argument)
@@ -160,6 +177,8 @@ class EmulatedConsole(
         if (fact == COMP_PROTO && pianistHere()) return "1"   // M87
         if (fact == STRIKE_LAG && pianistHere()) return lagInForce().toString()
         if (fact == DELAY_KEYS && pianistHere()) return delays.size.toString()
+        if (fact == HYBRID_PROTO && hybridHere()) return "1"   // M89
+        if (fact in fixes && hybridHere()) return fixes.getValue(fact).toString()
         return facts[fact] ?: lock?.fact(fact)
     }
 
@@ -171,6 +190,7 @@ class EmulatedConsole(
             (if (stepsHere()) listOf("!$STEPS_PROTO=1", "!$STEP_KEYS=${rows.size}") else emptyList()) +
             (if (boardAddr) listOf("!$BOARD_ADDR_PROTO=1", "!$STRAYS=${strays()}") else emptyList()) +
             (if (pianistHere()) listOf("!$COMP_PROTO=1", "!$STRIKE_LAG=${lagInForce()}", "!$DELAY_KEYS=${delays.size}") else emptyList()) +
+            (if (hybridHere()) listOf("!$HYBRID_PROTO=1") + fixes.map { (name, count) -> "!$name=$count" } else emptyList()) +
             values.filterKeys(::has).map { (name, value) -> "$name=$value" } +
             (if (boardAddr) listOf("$BOARD_ADDR=${valueOf(BOARD_ADDR)}") else emptyList()) + "end"
 
@@ -179,6 +199,7 @@ class EmulatedConsole(
         LED_REST -> restsHere()
         VEL_STEPS -> stepsHere()
         in PIANIST -> pianistHere()
+        in HYBRID -> hybridHere()
         in LED_COLOUR -> ledColour
         else -> true
     }
@@ -191,6 +212,9 @@ class EmulatedConsole(
 
     /** 2.1.7 has everything 2.1.5 has (the board addresses of 2.1.6 too). */
     private fun pianistHere(): Boolean = stepsHere() && boardAddr && pianist
+
+    /** 2.1.8 has everything 2.1.7 has. */
+    private fun hybridHere(): Boolean = pianistHere() && hybrid
 
     /**
      * M87: the lag in force, ms: the largest delay in any row, capped at 150; 0 with no rows, or unless `strikecomp=1`,
@@ -253,6 +277,52 @@ class EmulatedConsole(
             }
         }
     }
+
+    /**
+     * M89: one of 2.1.8's settings written ([HYBRID]), with its reply or refusal word for word (`src/main.cpp`): a whole
+     * number and nothing else, as the firmware's `parseLongIn` (strtol to the end) takes it.
+     */
+    private fun hybrid(name: String, argument: String): List<String> {
+        val v = argument.toLongOrNull()
+        val fullPower = values["fullpower"] == "1"
+        return when (name) {
+            STRIKE_WIN -> {
+                if (v == null || v !in 0L..STRIKE_WIN_MOST || (v != 0L && v < STRIKE_WIN_LEAST)) return listOf("  strikewin out of range (0 or 40..300 ms)")
+                values[name] = v.toString()
+                listOf(
+                    if (v == 0L) {
+                        "  strikewin = 0: a key is held at its strike level"
+                    } else {
+                        "  strikewin = $v ms: a soft key goes to full power $v ms after its strike" +
+                            (if (values["holdpwm"] != "0") " (holdpwm not used while this is on)" else "") +
+                            if (fullPower) " (shows once fullpower is 0)" else ""
+                    },
+                )
+            }
+            TOP_FULL -> {
+                if (v == null || v !in 0L..1L) return listOf("  topfull out of range (0 or 1)")
+                values[name] = v.toString()
+                val stepsOff = (values[VEL_STEPS]?.toIntOrNull() ?: 0) < 2
+                listOf(
+                    "  topfull = $v: " + (if (v == 1L) "the top loudness step strikes at full power" else "the top step strikes at its own PWM") +
+                        if (v == 1L && (fullPower || stepsOff)) " (shows with fullpower 0 and velsteps 2..8)" else "",
+                )
+            }
+            else -> {   // i2cguard
+                if (v == null || v !in 0L..1L) return listOf("  i2cguard out of range (0 or 1)")
+                values[name] = v.toString()
+                listOf(
+                    "  i2cguard = $v: " +
+                        if (v == 1L) "every coil write is read back, and the boards are scrubbed for stray outputs" else "writes as before, no read-back",
+                )
+            }
+        }
+    }
+
+    /** M89, for the emulator's log: the hybrid as the piano holds it, and the guard's counters. */
+    fun hybridLine(): String =
+        "strikewin ${values[STRIKE_WIN]}, topfull ${values[TOP_FULL]}, i2cguard ${values[I2C_GUARD]} (fullpower ${values["fullpower"]}, " +
+            "velsteps ${values[VEL_STEPS]}, holdpwm ${values["holdpwm"]}); fixed: " + fixes.entries.joinToString(", ") { (name, count) -> "!$name=$count" }
 
     /** M87, for the emulator's log: Notes on time as the piano holds it, and the lag it gives. */
     fun pianistLine(): String =
@@ -502,6 +572,7 @@ class EmulatedConsole(
                 listOf("  usage: $name 0|1")
             }
             Range.Pianist -> emptyList()   // M87: [pianist] answers these
+            Range.Hybrid -> emptyList()   // M89: [hybrid] answers these
             Range.Refused -> listOf("  refused over Bluetooth — use the USB console")
         }
     }
@@ -547,8 +618,16 @@ class EmulatedConsole(
             "  leds=${onOff("leds")}   led: bright=${v("ledbright")}/255 count=${v("ledcount")} offset=${v("ledoffset")}",
             "  pedal servo: ${if (v("pedalon") == "1") "ENABLED" else "disabled"}  board=${facts["pedalboard"]}",
             "  i2cFails=${facts["i2cfails"]} (rises during PWM-EMI storms; steady 0 is healthy)",
-            "  boards:",
-        ) + (valueOf("!$BOARDS") ?: "").split(',').mapIndexed { i, state -> "    [$i] (MIDI ${24 + 12 * i}-${35 + 12 * i}): $state" }
+        ) + (if (hybridHere()) listOf(hybridStatus()) else emptyList()) + "  boards:" +
+            (valueOf("!$BOARDS") ?: "").split(',').mapIndexed { i, state -> "    [$i] (MIDI ${24 + 12 * i}-${35 + 12 * i}): $state" }
+    }
+
+    /** M89: `status`'s hybrid line, as 2.1.8 prints it (no read fails here: the emulator reads nothing back). */
+    private fun hybridStatus(): String {
+        val window = values.getValue(STRIKE_WIN)
+        return "  hybrid (2.1.8): strikewin=$window ms" + (if (window != "0") " (holdpwm not used)" else " (off)") +
+            "  topfull=${values[TOP_FULL]}  i2cguard=${values[I2C_GUARD]}  fixed: writes=${fixes[I2C_FIX]} strays=${fixes[STRAY_FIX]} " +
+            "chips=${fixes[CHIP_FIX]}  readfails=0"
     }
 
     private sealed interface Range {
@@ -567,6 +646,9 @@ class EmulatedConsole(
 
         /** M87, firmware 2.1.7: answered by [pianist], word for word. */
         data object Pianist : Range
+
+        /** M89, firmware 2.1.8: answered by [hybrid], word for word. */
+        data object Hybrid : Range
 
         data class Decimal(val low: Float, val high: Float) : Range
 
@@ -617,6 +699,18 @@ class EmulatedConsole(
         private const val SEED_KEY = 60
         private val KEYS = 24..107
         private val HEX = Regex("^[0-9a-f]{6}$")
+
+        /** M89, firmware 2.1.8: its keys, its facts and the strike window's limits. */
+        private const val STRIKE_WIN = "strikewin"
+        private const val TOP_FULL = "topfull"
+        private const val I2C_GUARD = "i2cguard"
+        private val HYBRID = setOf(STRIKE_WIN, TOP_FULL, I2C_GUARD)
+        private const val HYBRID_PROTO = "hybridproto"
+        const val I2C_FIX = "i2cfix"
+        const val STRAY_FIX = "strayfix"
+        const val CHIP_FIX = "chipfix"
+        private const val STRIKE_WIN_LEAST = 40L
+        private const val STRIKE_WIN_MOST = 300L
 
         /** The read-only facts in `dump` order, as the emulator reports them. */
         val DEFAULT_FACTS: Map<String, String> = linkedMapOf(
@@ -673,6 +767,10 @@ class EmulatedConsole(
             Tunable("holdpwm", "0", Range.Pianist),
             Tunable("holdafter", "80", Range.Pianist),
             Tunable("strikebypass", "0", Range.Pianist),
+            // M89, firmware 2.1.8: all off by default, all saved.
+            Tunable("strikewin", "0", Range.Hybrid),
+            Tunable("topfull", "0", Range.Hybrid),
+            Tunable("i2cguard", "0", Range.Hybrid),
             Tunable("velmult", "1.00", Range.Decimal(0.1f, 5.0f)),
             Tunable("min", "1500", Range.Whole(0, 4095)),
             Tunable("minblack", "0", Range.Whole(0, 4095)),

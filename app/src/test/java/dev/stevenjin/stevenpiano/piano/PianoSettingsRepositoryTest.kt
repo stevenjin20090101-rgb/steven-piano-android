@@ -409,7 +409,11 @@ class PianoSettingsRepositoryTest {
         repo.action(PianoAction.Status)
         runCurrent()
         assertTrue(repo.statusReading.value)
-        assertEquals(listOf("status", "get !boards", "get !i2cfails", "get !pedalboard", "get !uptime", "get !strays"), console.sent)   // M85: !strays too
+        // M85: !strays too; M89: the board guard's counters, each only as the dump listed it.
+        assertEquals(
+            listOf("status", "get !boards", "get !i2cfails", "get !pedalboard", "get !uptime", "get !strays", "get !i2cfix", "get !strayfix", "get !chipfix"),
+            console.sent,
+        )
         advanceTimeBy(299)
         runCurrent()
         assertTrue(repo.statusReading.value)
