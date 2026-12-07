@@ -1734,6 +1734,10 @@ From 1.51, **Piano › System › Camera** (off at first; behind the kiosk PIN w
 panel's **Settings › Camera**: the tablet's front camera, with the tablet on the music desk facing the bench, learns who
 comes to the piano, the way Steven's Pong machine does.
 
+From 1.52 the panel's **People** page and **Settings › Camera** are there **only over Tailscale** (the tablet's own
+address). Through the internet link (the relay) they are not shown, and the tablet answers none of the camera's
+requests there, even signed in.
+
 - **Who:** everyone it sees is learned as *Unknown #N* and kept until deleted. On the web panel's **People** page you name
   people, join two that are the same (*Is this the same person?*; a "no" is remembered), delete one, or **Delete
   everyone**. YuNet finds the faces and SFace compares them, with the Pong machine's tuning: a name only at a close match
@@ -1741,10 +1745,8 @@ comes to the piano, the way Steven's Pong machine does.
   pictures each. Unnamed look-alikes are joined by themselves; named people never are, nor two faces seen together.
 - **Visitors:** visits per day (one person's sightings with at most 5 minutes between them) and the recent sightings, each
   as a player or a passer-by. **Played by:** someone at the bench while a piece started on the tablet plays is its player.
-- **Live:** boxes over the faces, names over the known ones. On the tablet's own address, moving pictures (up to 10 a
-  second, one viewer at a time, 5 minutes at a time); over the internet, a still every 2.5 s while the page is shown, for
-  5 minutes until **Keep watching**, because the relay's requests count against the Cloudflare account's free daily
-  allowance.
+- **Live:** boxes over the faces, names over the known ones, as moving pictures (up to 10 a second, one viewer at a
+  time, 5 minutes at a time).
 - **Recordings:** the minutes with movement or a face, plus a minute before and after, as MP4 with no sound, kept 7 days
   and never more than 20 GB or a quarter of the free space (the oldest go first); played on the People page by the
   minute.
@@ -2007,8 +2009,8 @@ The full audit, every finding and what was done about it, is in
   key. The details are in the audit's 1.25 notes.
 - **The camera** (1.51, off at first; see *Camera*): faces, their features, the sightings' snapshots and the recordings
   stay in the app's private storage on the tablet, outside every backup, in a process of their own. Only a signed-in
-  panel sees them, never the guests' page or its poster; over the internet they pass through your relay like the rest of
-  the panel and are never kept there or sent to the console. No sound is ever recorded.
+  panel over Tailscale sees them (from 1.52), never the internet link, the guests' page or its poster, and nothing of
+  them goes to the relay or the console. No sound is ever recorded.
 - **Debugging**: Piano › System shows **Debugging** in amber while USB or wireless
   debugging is on. Wireless debugging keeps a port open on the network, and any
   computer once paired with the tablet has full control through it, so turn both off

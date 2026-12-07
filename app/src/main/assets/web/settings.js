@@ -961,7 +961,7 @@ export function create(host, body, tools) {
       { key: 'playback', title: 'Playback', glyph: 'g-play' },
       ...piano.map((p) => ({ key: p.key, title: p.title, glyph: PIANO_GLYPHS[p.key] || 'g-piano', piano: true })),
       { key: 'guests', title: 'Guests', glyph: 'g-guests' },
-      { key: 'camera', title: 'Camera', glyph: 'g-camera' },   // M90
+      ...(host.RELAYED ? [] : [{ key: 'camera', title: 'Camera', glyph: 'g-camera' }]),   // M90; Tailscale only (1.52)
       { key: 'panel', title: 'Panel', glyph: 'g-grid' },
     ];
   }

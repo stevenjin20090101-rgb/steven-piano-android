@@ -1127,7 +1127,8 @@ button, input, select { font: inherit; color: inherit; }
     bottom: 0;
     z-index: 6;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));   /* M90: six places, People among them */
+    grid-auto-flow: column;   /* six places on the tablet's own address, five through the relay (People: Tailscale only, 1.52) */
+    grid-auto-columns: minmax(0, 1fr);
     height: calc(56px + env(safe-area-inset-bottom));
     padding: 0 4px env(safe-area-inset-bottom);
     border-width: 1px 0 0;

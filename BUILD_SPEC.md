@@ -421,3 +421,12 @@ a crash is kept until the 7 days. Emulator: boot with `-camera-front emulated` a
 ## The release: 1.51 (versionCode 62)
 
 The piano can see who comes to it, off until switched on: the tablet's front camera learns faces, counts visitors, notes who played each piece and records the minutes when someone is there (kept 7 days, no sound). The web panel's new People page shows the live view with names, visitors, who played and the recordings, and lets you name, join and delete people. Greeting says hi on the tablet, only to people ticked on the panel. Everything stays on the tablet.
+
+# v1.52 — the camera over Tailscale only
+
+Steven's rule (2026-12-07): the face feature is for Tailscale devices, not the internet link. `facesRoutes()` wraps every
+camera route in `tailnetOnly`: on the relay's edge (`Edge.relayed`) each answers 404 before its handler runs, signed in
+or not. The panel drops the People section and its menu items (`PEOPLE_HERE = ROOT === ''`) and Settings › Camera
+(`host.RELAYED`) through the relay; the phones' tab bar sizes itself to five or six places. The relay-only still and
+whole-minute paths in `people.js` stay but are no longer reached. Test: `FacesRoutesTest` — every camera route through
+the relay, with a good relay session, is 404 and reaches nothing.

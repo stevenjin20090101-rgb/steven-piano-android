@@ -189,21 +189,18 @@ class FacesRoutesTest {
     }
 
     @Test
-    fun `through the relay the live view is a still at a time, never the stream, and a minute comes whole`() {
+    fun `through the relay every camera route is not here, even with a signed-in session (Tailscale only)`() {
         val token = relaySession()
         val cookie = mapOf("cookie" to "sp_session=$token")
-        val stream = relayed("GET", "/api/faces/live.mjpg", headers = cookie)
-        assertEquals(409, stream.status)
-        assertEquals("relayed", JSONObject(String(stream.body)).getString("error"))
-        val still = relayed("GET", "/api/faces/still", headers = cookie)
-        assertEquals(200, still.status)
-        val image = JSONObject(String(still.body)).getString("image")
-        assertTrue(image.startsWith("data:image/jpeg;base64,"))
-        val minute = relayed("GET", "/api/art/faces/minute/29000000.mp4", headers = cookie)
-        assertEquals(200, minute.status)
-        assertArrayEquals(FakeFacesPanel.MINUTE, minute.body)
-        camera.running = false
-        assertEquals("camera-off", JSONObject(String(relayed("GET", "/api/faces/still", headers = cookie).body)).getString("error"))
+        assertEquals("the relay's session is good elsewhere", 200, relayed("GET", "/api/state", headers = cookie).status)
+        for (route in facesRoutes(relay)) {
+            val method = route.method.name
+            val body = if (method == "GET") null else "{}".toByteArray()
+            val answer = relayed(method, route.sample, body, relayPanel(token))
+            assertEquals("$method ${route.sample} through the relay, signed in", 404, answer.status)
+            assertFalse("nothing of a person", String(answer.body).contains("Unknown"))
+        }
+        assertEquals("nothing reached the camera", emptyList<String>(), camera.calls.toList())
     }
 
     @Test

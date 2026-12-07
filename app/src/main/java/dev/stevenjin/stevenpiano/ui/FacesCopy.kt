@@ -27,7 +27,7 @@ object FacesCopy {
     const val GREET_SWITCH = "Greeting"
     const val GREET_NOTE = "Says hi on this screen to people ticked Greet on the web panel's People page. No one else's name is ever shown here."
     const val NOT_ALLOWED = "Android didn't allow the camera. Allow it for Steven Piano in Android's settings, then turn this on."
-    const val PEOPLE = "Name people, see visitors and play recordings on the web panel's People page."
+    const val PEOPLE = "Name people, see visitors and play recordings on the web panel's People page, opened over Tailscale. It isn't on the internet link."
 
     // ---- The mark, on every screen while the camera runs --------------------------------------------------------------
     const val MARK = "Camera on"

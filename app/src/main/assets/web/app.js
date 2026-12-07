@@ -564,7 +564,11 @@ import { create as createStudio } from './studio.js';
   // playing from 1100 px and in a sheet below it, the guests' requests at its top; the channels a segment of the Library
   // and Add music its sheet; System the first page of Settings, Guests a page there. Timed plays are gone, and 1.19's
   // addresses for those places with them (v1.27 — M63): an address names one of the five, else Now playing.
-  const SECTIONS = ['now', 'library', 'quiet', 'studio', 'people', 'settings'];   // M90: People, the camera's
+  // M90: People, the camera's; 1.52: on the tablet's own address (Tailscale) only. Through the relay the tablet answers
+  // none of the camera's routes, so the section and its menu items are not there at all.
+  const PEOPLE_HERE = ROOT === '';
+  const SECTIONS = ['now', 'library', 'quiet', 'studio', ...(PEOPLE_HERE ? ['people'] : []), 'settings'];
+  if (!PEOPLE_HERE) for (const item of document.querySelectorAll('[data-section="people"], [data-page="people"]')) item.remove();
   const besideQuery = window.matchMedia('(min-width: 1100px)');
   const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** Reduced motion: every change is a cut (style.css cuts the rest). */

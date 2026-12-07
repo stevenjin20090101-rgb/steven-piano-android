@@ -446,3 +446,8 @@ notes') and never amber (amber asks for attention); it doesn't move, blink or fa
 greeting is a glass card at the top ("Hi Jane", her pieces with Play, Close) that fades in and out (a cut under reduced
 motion) and goes by itself; nothing in it moves, and it never names anyone not ticked Greet. The web panel gains
 **People**: Live (white boxes for unknown faces, names over known ones), People, Visitors, Played by and Recordings.
+
+# v1.52 — the camera over Tailscale only
+
+The People page and Settings › Camera show only on the panel opened over Tailscale. Through the internet link they are
+simply not there (no greyed item, no explanation on the page); the tablet's Camera card says where the People page is.

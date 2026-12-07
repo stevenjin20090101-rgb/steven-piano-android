@@ -23,18 +23,17 @@ import java.time.LocalDate
 import java.util.Base64
 
 /**
- * The People page's and Settings › Camera's routes (M90). Every one is READ or WRITE: a signed-in session only, on the
- * panel's own address or through the relay, never the guests' listener, the request page or its poster. Names, crops,
- * snapshots, the live view and recordings are answered to nothing else.
+ * The People page's and Settings › Camera's routes (M90). Every one is READ or WRITE: a signed-in session only, and
+ * (1.52, Steven's rule) on the tablet's own address alone, the Tailscale listener: through the relay every one is "not
+ * here", signed in or not, so nothing of the camera goes over the internet link ([tailnetOnly]). Never the guests'
+ * listener, the request page or its poster. Names, crops, snapshots, the live view and recordings are answered to
+ * nothing else.
  *
- * - The live view streams (MJPEG, up to ten frames a second, one viewer at a time, five minutes at most) on the tablet's
- *   own address alone; through the relay it is a still at a time ([STILL]), which the page asks for every few seconds
- *   while it's visible, and for five minutes until "Keep watching": the relay's requests are counted against the
- *   Cloudflare account's free daily allowance, and the relay carries whole answers of at most 16 MB.
- * - A recorded minute is one MP4 of about 4.5-7 MB: byte ranges on the tablet's own address; through the relay (which
- *   passes no Range) the whole file in one answer.
+ * - The live view streams (MJPEG, up to ten frames a second, one viewer at a time, five minutes at most); [STILL] gives
+ *   one picture at a time.
+ * - A recorded minute is one MP4 of about 4.5-7 MB, in the byte ranges the browser asks for.
  */
-internal fun WebServer.facesRoutes(): List<Route> = listOf(
+internal fun WebServer.facesRoutes(): List<Route> = tailnetOnly(listOf(
     Route(Method.GET, Regex("/api/faces"), Access.READ, "/api/faces") { faces { f -> json(f.status()) } },
     Route(Method.GET, Regex(LIVE), Access.READ, "/api/faces/live.mjpg", timed = false) { call -> live(call) },
     Route(Method.GET, Regex(STILL), Access.READ, "/api/faces/still") { still() },
@@ -102,7 +101,12 @@ internal fun WebServer.facesRoutes(): List<Route> = listOf(
     Route(Method.POST, Regex("/api/faces/delete-everyone"), Access.WRITE, "/api/faces/delete-everyone") { call ->
         faces { f -> needsConfirm(call) ?: changed(f.deleteEveryone()) }
     },
-)
+))
+
+/** [routes] answered on the tablet's own address (Tailscale) only; through the relay, 404 as if they weren't there (1.52). */
+private fun WebServer.tailnetOnly(routes: List<Route>): List<Route> = routes.map { r ->
+    Route(r.method, r.pattern, r.access, r.sample, r.timed) { call -> if (call.edge.relayed) notFound() else r.handle(call) }
+}
 
 /** [answer] with the camera's panel; 404 first, before anything of the request is read, in an app without the camera. */
 private suspend fun WebServer.faces(answer: suspend (FacesPanel) -> Response): Response {
@@ -141,14 +145,13 @@ private fun personName(body: JSONObject): String? {
 private fun WebServer.live(call: Call): Response {
     val f = backend.faces() ?: return notFound()
     if (!f.running()) return refuse(409, "camera-off", "The camera is off.")
-    if (call.edge.relayed) return refuse(409, "relayed", "Over the internet the live view shows a still every few seconds.")
     if (!f.tryWatch()) return refuse(409, "watching", "Someone else is watching the live view. Try again in a moment.")
     val stream = MjpegStream(f, System.currentTimeMillis() + LIVE_MAX_MS)
     return NanoHTTPD.newChunkedResponse(Response.Status.OK, "multipart/x-mixed-replace; boundary=$BOUNDARY", stream)
         .also { it.addHeader("Cache-Control", "no-store") }
 }
 
-/** One still of the live view, its boxes and names drawn in, as a data address: one request a still, which the relay counts. */
+/** One still of the live view, its boxes and names drawn in, as a data address. */
 private suspend fun WebServer.still(): Response = faces { f ->
     if (!f.running()) return@faces refuse(409, "camera-off", "The camera is off.")
     val frame = f.frame(0, STILL_WAIT_MS) ?: return@faces busy()
@@ -173,7 +176,7 @@ private fun WebServer.picture(kind: FaceFile, call: Call): Response {
     return bytesResponse(Response.Status.OK, "image/jpeg", bytes).also { it.addHeader("Cache-Control", "private, no-store") }
 }
 
-/** A recorded minute: the whole MP4, or (on the tablet's own address, where browsers ask) the byte range asked for. */
+/** A recorded minute: the whole MP4, or the byte range the browser asked for. */
 private fun WebServer.minute(call: Call): Response {
     val f = backend.faces() ?: return notFound()
     val file = f.file(FaceFile.VIDEO, call.groups[0].toLong())?.takeIf { it.isFile } ?: return notFound()
