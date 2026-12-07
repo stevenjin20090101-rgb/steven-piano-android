@@ -389,3 +389,31 @@ apart). Emulator: `debug.stevenpiano.hybrid none` makes a 2.1.7 piano; `debug.st
 ## The release: 1.50 (versionCode 61)
 
 With piano firmware 2.1.8: Full force after the strike (a soft note uses PWM only while the hammer is thrown, then holds at full power), Loudest step at full power, and Board guard (every write to the power boards is checked, and outputs that shouldn't be on are switched off), each off until switched on. Firmware and status shows the guard's counters, in amber when it had to switch off a stray output or reset a board.
+
+# v1.51 — M90: the camera (who comes to the piano)
+
+Copied from Steven's Pong machine ("Palm", `pong_people.py`, described by its own session; brief
+`~/.claude/plans/m90-piano-faces-brief.md`). Package `faces/`, in its own process `:faces` (`FacesService`, unexported,
+foreground type `camera`; `CAMERA` + `FOREGROUND_SERVICE_CAMERA`, granted by the device owner with
+`setPermissionGrantState`). The main process binds it (`FacesClient`): the binder accepts the app's own uid only; calls
+have a deadline, at most 3 threads and 6 queued (refused at once when full); a HELLO every 15 s, and after 3 misses the
+main process kills `:faces`. Checked on the emulator: the player's lateness stays 0-3 ms with the camera off, on, frozen
+(SIGSTOP; ended after 51 s) and killed (back in 5 s). Models (`FaceModels`, release `models`, SHA-256 pinned, OpenCV Zoo
+48b10fa): `faces-yunet-v1.onnx` (YuNet 2023mar, MIT, 232,589 B) and `faces-sface-v1.onnx` (SFace 2021dec, Apache-2.0,
+38,696,353 B), on ONNX Runtime 1.28 with inputs through direct buffers (a look 24 ms + ~16 ms a face on the emulator, not
+450). `YuNet.kt` decodes and NMSes, `FaceAlign.kt` does the 5-point 112x112 alignment. `PeopleRules.kt` holds Palm's
+numbers: name ≥ 0.50 with a 0.10 lead; tracking holds at 0.30 (no break, own ≥ 0.50 within 10 s) and 0.40 after one; a
+new person after 3 looks (face ≥ 56 px, score ≥ 0.90, Laplacian ≥ 35; < 36 px ignored); ≤ 12 pictures, one per 20 s,
+< 0.80 alike, only when sure (≥ 0.55, 0.10 lead, ≥ 0.40 to the mean); suggestions from 0.30, `not_same` remembered;
+auto-merge of two unnamed only (average ≥ 0.62, closest ≥ 0.66), never two in one frame. The bench is a face ≥ 80 px wide
+(a guess). Visits are computed (sighting extended within 10 s, visit gap 5 min); a player is at the bench during a piece
+started on the tablet. The greeter: ticked Greet and named, Greeting on, 2 strong looks running, once a visit, 3 a day.
+`PeopleDatabase` (Room, its own file, schema 1); crops and snapshots in app-private storage (backups already exclude
+everything). `MinuteRecorder`: MediaCodec H.264 + MediaMuxer, one MP4 a minute, no audio track; `RecordingRules` keeps
+minutes with motion or a face ± 60 s, 7 days, ≤ min(20 GB, 25% of free). Web (`FacesRoutes`, 11 READ + 6 WRITE): live MJPEG
+on the tablet's own address only (one viewer, ≤ 10 fps, 5 min); over the relay (no Range, bodies ≤ 16 MB) `/api/faces/still`
+as a data URL and whole minute MP4s; pictures `Cache-Control: private, no-store`; Delete everyone needs the session's
+confirm. CSP gains `media-src 'self' blob:`. The tablet: `CameraCard` (Piano › System), the "Camera on" capsule and the
+greeting card (`FacesOverlays`). Not settled: Delete everyone empties the file, so person ids start again (nothing of the
+old ones is left to inherit); after a crash the camera is refused ~5 s and retried after 30 s; a minute left undecided by
+a crash is kept until the 7 days. Emulator: boot with `-camera-front emulated` and push the models with `run-as`.

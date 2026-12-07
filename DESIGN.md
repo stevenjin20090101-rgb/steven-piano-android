@@ -436,3 +436,13 @@ Loudness steps gains **Full force after the strike** (a stepper, Off then 40 to 
 Piano tab, on purpose: it says what a healthy piano shows and what to do otherwise. Firmware and status lists the guard's
 three counters under I²C errors as "N since start"; *Stray outputs switched off* and *Boards re-initialised* turn amber
 (attention) above 0, as on the System page and the web panel, and *Writes corrected* never does.
+
+# v1.51 — the camera
+
+Piano › System gains a **Camera** card ("Who comes to the piano"): the **Camera** switch and **Greeting**, each with its
+note line, and a line pointing to the web panel's People page. While the camera runs, a small **Camera on** capsule (the
+camera glyph and the words) sits at the top end of every screen, the resting screen too: in ink, never red (red is the
+notes') and never amber (amber asks for attention); it doesn't move, blink or fade, and touches pass through it. The
+greeting is a glass card at the top ("Hi Jane", her pieces with Play, Close) that fades in and out (a cut under reduced
+motion) and goes by itself; nothing in it moves, and it never names anyone not ticked Greet. The web panel gains
+**People**: Live (white boxes for unknown faces, names over known ones), People, Visitors, Played by and Recordings.

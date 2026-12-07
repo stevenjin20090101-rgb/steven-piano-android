@@ -1728,6 +1728,37 @@ Recordings playlist shows them (from 1.14). In kiosk mode a take waits for someo
 the PIN to keep or discard it ("Saved to Recordings. Someone with the PIN keeps or discards
 it."), at most 30 at a time.
 
+## Camera
+
+From 1.51, **Piano › System › Camera** (off at first; behind the kiosk PIN while the settings are locked) or the web
+panel's **Settings › Camera**: the tablet's front camera, with the tablet on the music desk facing the bench, learns who
+comes to the piano, the way Steven's Pong machine does.
+
+- **Who:** everyone it sees is learned as *Unknown #N* and kept until deleted. On the web panel's **People** page you name
+  people, join two that are the same (*Is this the same person?*; a "no" is remembered), delete one, or **Delete
+  everyone**. YuNet finds the faces and SFace compares them, with the Pong machine's tuning: a name only at a close match
+  (0.50, and 0.10 ahead of anyone else), a new person after about a second and a half of a clear, sharp face, at most 12
+  pictures each. Unnamed look-alikes are joined by themselves; named people never are, nor two faces seen together.
+- **Visitors:** visits per day (one person's sightings with at most 5 minutes between them) and the recent sightings, each
+  as a player or a passer-by. **Played by:** someone at the bench while a piece started on the tablet plays is its player.
+- **Live:** boxes over the faces, names over the known ones. On the tablet's own address, moving pictures (up to 10 a
+  second, one viewer at a time, 5 minutes at a time); over the internet, a still every 2.5 s while the page is shown, for
+  5 minutes until **Keep watching**, because the relay's requests count against the Cloudflare account's free daily
+  allowance.
+- **Recordings:** the minutes with movement or a face, plus a minute before and after, as MP4 with no sound, kept 7 days
+  and never more than 20 GB or a quarter of the free space (the oldest go first); played on the People page by the
+  minute.
+- **Greeting** (beside the Camera switch, and on the panel; off at first): "Hi Jane" on the tablet's screen, with her
+  recent and most-played pieces, for people ticked **Greet** on the People page, once a visit and at most 3 times a day.
+  No one else's name is ever shown on the tablet.
+- While the camera runs, a quiet **Camera on** sits at the top of every screen.
+
+Everything stays on the tablet, and nothing about faces goes to the console. The two models (YuNet 0.2 MB, SFace 37 MB)
+download from this repository's release `models` the first time the camera is switched on, checked by SHA-256. The
+camera runs in a process of its own (`:faces`): a crash or a hang there never stops the player, the power watches or the
+safety check, and a watchdog ends it after three missed checks 15 s apart (Android starts it again). Before switching it
+on at a school, get the school's agreement: these are faces of students, and some are minors.
+
 ## Piano sound on the tablet
 
 The tablet can play the pieces itself, with **recordings of a real piano**: FreePats'
@@ -1974,6 +2005,10 @@ The full audit, every finding and what was done about it, is in
   X25519 when it claims the piano, sealed in Android's keystore and never sent, and
   proved over a fresh number at each connection. Stopping the piano never needs a
   key. The details are in the audit's 1.25 notes.
+- **The camera** (1.51, off at first; see *Camera*): faces, their features, the sightings' snapshots and the recordings
+  stay in the app's private storage on the tablet, outside every backup, in a process of their own. Only a signed-in
+  panel sees them, never the guests' page or its poster; over the internet they pass through your relay like the rest of
+  the panel and are never kept there or sent to the console. No sound is ever recorded.
 - **Debugging**: Piano › System shows **Debugging** in amber while USB or wireless
   debugging is on. Wireless debugging keeps a port open on the network, and any
   computer once paired with the tablet has full control through it, so turn both off
@@ -2015,6 +2050,9 @@ The full audit, every finding and what was done about it, is in
 - The web panel runs on **NanoHTTPD** (BSD 3-Clause), and its QR codes are encoded
   with **qrcode-kotlin** by Rafael Lins (MIT), both linked unmodified from Maven
   Central (notices in `AUTHORS`, licences in `third_party/`).
+- The camera (1.51) finds faces with **YuNet** by Shiqi Yu and its contributors (MIT) and compares them with **SFace** by
+  Yaoyao Zhong and its co-authors (Apache License 2.0), both from OpenCV Zoo, published unmodified in the release `models`,
+  downloaded on demand and never bundled (notices in `AUTHORS`, `third_party/yunet/` and `third_party/sface/`).
 - The firmware releases' signatures are checked with **EdDSA-Java** by str4d and
   its contributors (CC0 1.0), linked unmodified from Maven Central (notice in
   `AUTHORS`, legal code in `third_party/eddsa/`).
