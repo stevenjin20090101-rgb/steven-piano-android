@@ -253,6 +253,13 @@ data class PianoSettings(
      * alone as before. The tablet's own choice, never stored on the piano.
      */
     val ledRest: LedRestChoice = LedRestChoice.SOLID,
+    /**
+     * M90: the Camera (Piano › Camera, and the panel's Settings): the tablet's front camera looks for faces, learns who
+     * it sees, and records; off by default, and off means the camera closed, nothing analysed or recorded.
+     */
+    val cameraOn: Boolean = false,
+    /** M90: the greeting (the panel's Settings › Camera): "Hi Jane" on the tablet for people ticked Greet; off by default. */
+    val greetOn: Boolean = false,
 ) {
     /** Channel [key]'s volume: the person's, else 70 %. */
     fun channelVolume(key: String): Int = channelVolumes[key] ?: DEFAULT_CHANNEL_VOLUME
@@ -543,6 +550,12 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 
+    /** M90: the camera on or off. */
+    suspend fun setCameraOn(on: Boolean) = edit { it[CAMERA_ON] = on }
+
+    /** M90: the greeting on or off. */
+    suspend fun setGreetOn(on: Boolean) = edit { it[GREET_ON] = on }
+
     /** Listening from the panel on or off (v1.23 — M55); turning it on asks Android for the microphone first (the System page). */
     suspend fun setListenFromPanel(on: Boolean) = edit { it[LISTEN_FROM_PANEL] = on }
 
@@ -660,6 +673,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             safetyCheckEvery = this[SAFETY_CHECK_EVERY] ?: defaults.safetyCheckEvery,
             ledColourSource = LedColourSource.entries.firstOrNull { it.name == this[LED_COLOUR_SOURCE] } ?: defaults.ledColourSource,
             ledRest = LedRestChoice.entries.firstOrNull { it.name == this[LED_REST] } ?: defaults.ledRest,
+            cameraOn = this[CAMERA_ON] ?: defaults.cameraOn,
+            greetOn = this[GREET_ON] ?: defaults.greetOn,
         )
     }
 
@@ -744,6 +759,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val MIDI_OUT_ID = stringPreferencesKey("midiOutId")
         val MIDI_OUT_NAME = stringPreferencesKey("midiOutName")
         val LISTEN_FROM_PANEL = booleanPreferencesKey("listenFromPanel")
+
+        /** M90: the camera and the greeting; absent (every install before), off. */
+        val CAMERA_ON = booleanPreferencesKey("cameraOn")
+        val GREET_ON = booleanPreferencesKey("greetOn")
         val SAFETY_CHECK_LISTENS = booleanPreferencesKey("safetyCheckListens")
 
         /** v1.39 — M76: the safety check every 6 pieces; absent (every install before 1.39), off. */

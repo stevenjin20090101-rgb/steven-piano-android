@@ -1,0 +1,21 @@
+Face recognition model (the camera's face features, faces-sface-v1.onnx; M90)
+=============================================================================
+
+Not part of this repository and not bundled in the app: the app downloads it on
+demand, from this project's GitHub release "models", the first time the Camera
+switch is turned on, and checks its SHA-256 before it is used.
+
+Source:  SFace, face_recognition_sface_2021dec.onnx ("SFace: Sigmoid-Constrained
+         Hypersphere Loss for Robust Face Recognition", Zhong et al., 2021),
+         from OpenCV Zoo at commit 48b10fa505aeb51fbd127fc60a5c660040e823b7:
+         https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface
+
+Licence: Apache License, Version 2.0; the full text is LICENSE.txt beside this
+         file (as distributed with the model in OpenCV Zoo) and
+         https://www.apache.org/licenses/LICENSE-2.0.
+
+Changes: none. Published unmodified as faces-sface-v1.onnx (38,696,353 bytes,
+         SHA-256 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79).
+
+The model keeps its own licence; the MIT licence of this project does not apply
+to it.

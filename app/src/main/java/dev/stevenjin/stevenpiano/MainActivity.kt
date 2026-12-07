@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
         graph.fetchArtworkIfDue()
         graph.startWebIfOn(this)
         graph.startPowerWatchIfPaired()   // v1.39 — M77: the power watch, while a plug is paired
+        graph.faces.startCameraIfOn(this)   // M90: the camera, while its switch is on
         graph.kiosk.appOpened()   // back after "Unlock for now": locked again
         graph.releaseOwnerIfAsked()   // the adb way back, which `am start` reaches (DeviceOwnerRelease)
         graph.remote.listening.foreground(true)   // v1.23 — M55: the microphone may hear only while the app is in front
@@ -212,6 +213,12 @@ class MainActivity : ComponentActivity() {
             graph.remote.listening.foreground(false)   // v1.23 — M55: and the microphone stops (Android would hear only silence)
             graph.powerUse.save()   // v1.36 — M72: Power use's meter kept as the app stops
         }
+    }
+
+    /** M90: a touch on the tablet: a piece starting now was started here (who played it, for the People page). */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        graph.faces.touched()
     }
 
     override fun onNewIntent(intent: Intent) {

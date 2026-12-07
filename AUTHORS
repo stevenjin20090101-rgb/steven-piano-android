@@ -125,6 +125,25 @@ https://huggingface.co/stanford-crfm/music-small-800k.
   keeps its own licence; the MIT licence of this project does not apply to
   it.
 
+Face detection model (the camera's face finder, M90; downloaded by the app
+on demand, never bundled): YuNet (face_detection_yunet_2023mar.onnx) by
+Shiqi Yu and the OpenCV Zoo contributors,
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet.
+  Licensed under the MIT License; the full licence is in
+  third_party/yunet/LICENSE.txt. Published unmodified as faces-yunet-v1.onnx
+  (third_party/yunet/NOTICE.txt). The model keeps its own licence.
+
+Face recognition model (the camera's face features, M90; downloaded by the
+app on demand, never bundled): SFace (face_recognition_sface_2021dec.onnx,
+"SFace: Sigmoid-Constrained Hypersphere Loss for Robust Face Recognition",
+Zhong et al., 2021), as distributed in OpenCV Zoo,
+https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface.
+  Licensed under the Apache License, Version 2.0; the full licence is in
+  third_party/sface/LICENSE.txt and at
+  https://www.apache.org/licenses/LICENSE-2.0. Published unmodified as
+  faces-sface-v1.onnx (third_party/sface/NOTICE.txt). The model keeps its own
+  licence; the MIT licence of this project does not apply to it.
+
 Upright Piano KW (the tablet's piano sound; downloaded by the app on demand,
 never bundled): the SoundFont UprightPianoKW-20220221.sf2 by the FreePats
 project, a Kawai upright recorded by Gonzalo and Roberto (2022-02-21),

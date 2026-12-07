@@ -561,6 +561,8 @@ class AppWebBackend(
 
     override suspend fun guestSettings(): GuestSettings = guests()
 
+    override fun faces(): FacesPanel = graph.faces.panel
+
     /** A guest's request never starts playback (v1.20 — M54): it joins Up next, and with nothing queued waits, loaded, for Play. */
     override suspend fun queueRequested(pieceId: Long): List<Long> = onMain {
         val player = graph.player
@@ -683,6 +685,7 @@ class AppWebBackend(
      * refusal is logged and playback goes on in the app's process.
      */
     private fun startPlayback() {
+        graph.faces.startedFromAfar()   // M90: started from the panel or the console, not at the tablet
         try {
             PlaybackService.start(app)
         } catch (e: IllegalStateException) {

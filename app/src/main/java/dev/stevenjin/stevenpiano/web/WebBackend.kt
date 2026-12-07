@@ -239,6 +239,9 @@ interface WebBackend {
      */
     suspend fun offHoursRefusal(): String? = null
 
+    /** M90: the camera and the people it knows, for the People page and Settings › Camera; null where there is none. */
+    fun faces(): FacesPanel? = null
+
     /** v1.39 — M76: the System page's Turn the piano on ([on]) or off; the refusal's words when refused (on, outside the On hours). */
     suspend fun setPianoOn(on: Boolean): String? = null
 

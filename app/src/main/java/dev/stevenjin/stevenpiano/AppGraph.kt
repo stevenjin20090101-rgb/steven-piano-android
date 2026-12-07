@@ -171,6 +171,7 @@ class AppGraph(private val app: Application) {
     internal val powerWiring = PowerWiring(this, app)
     internal val safetyWiring = SafetyWiring(this, app)
     internal val stepsWiring = StepsWiring(this)   // M83: the loudness steps' calibration
+    internal val facesWiring = FacesWiring(this, app)   // M90: the camera, in its own process
 
     val library: LibraryRepository get() = libraryWiring.library
     val builtIns: BuiltInPlaylists get() = libraryWiring.builtIns
@@ -199,6 +200,9 @@ class AppGraph(private val app: Application) {
     suspend fun runUpdateSchedule() = updateWiring.runUpdateSchedule()
     val firmwareUpdater: FirmwareUpdater get() = updateWiring.firmwareUpdater
     fun restartForUpdate(from: Context) = updateWiring.restartForUpdate(from)
+
+    /** M90: the camera and the people it knows (the faces process, `:faces`, reached through it). */
+    val faces: FacesWiring get() = facesWiring
 
     val web: WebPanel get() = webWiring.web
     fun setWebEnabled(on: Boolean) = webWiring.setWebEnabled(on)
@@ -710,6 +714,7 @@ class AppGraph(private val app: Application) {
         channelPlayer.start()
         remote.startSystemSamples()
         web.start()
+        faces.start()   // M90: the Camera switch followed; nothing runs until it is on
         firmwareUpdater.start()
         // At a quiet time's start anything playing stops, with the stop sequence; on a start inside one too (v1.20 — M54).
         // Not while the piano's firmware is updated: the updater stopped the player first, and the link is its.

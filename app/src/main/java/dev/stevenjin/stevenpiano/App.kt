@@ -11,7 +11,11 @@ package dev.stevenjin.stevenpiano
 
 import android.app.Application
 import android.content.Context
+import android.os.Process
 import android.os.StrictMode
+import android.util.Log
+import dev.stevenjin.stevenpiano.faces.FacesProcess
+import dev.stevenjin.stevenpiano.faces.FacesService
 import dev.stevenjin.stevenpiano.diag.Diagnostics
 import dev.stevenjin.stevenpiano.service.ArtworkService
 import dev.stevenjin.stevenpiano.service.FirmwareService
@@ -21,6 +25,7 @@ import dev.stevenjin.stevenpiano.service.PowerService
 import dev.stevenjin.stevenpiano.service.StudioService
 import dev.stevenjin.stevenpiano.service.UpdateService
 import dev.stevenjin.stevenpiano.service.WebService
+import kotlin.system.exitProcess
 
 /**
  * Builds the [AppGraph] once per process, and the notification channels. First of all it puts
@@ -34,6 +39,16 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // M90: the camera's own process (`:faces`) builds none of the app: no graph, no piano, no watches, no web server.
+        // A crash there ends that process alone, quietly; the main process starts it again.
+        if (FacesProcess.isFaces(this)) {
+            Thread.setDefaultUncaughtExceptionHandler { _, e ->
+                Log.e("Faces", "The faces process stopped: ${e.javaClass.simpleName}")
+                Process.killProcess(Process.myPid())
+                exitProcess(FACES_CRASHED)
+            }
+            return
+        }
         val crashReports = Diagnostics.crashReports(this)
         CrashSilencer.install(
             link = { if (::graph.isInitialized) graph.pianoLinkIfMade() else null },
@@ -48,6 +63,7 @@ class App : Application() {
         FirmwareService.createChannel(this)
         StudioService.createChannel(this)
         PowerService.createChannel(this)   // v1.39 — M77
+        FacesService.createChannel(this)   // M90
         graph = AppGraph(this).also { it.start() }
     }
 }
@@ -57,6 +73,8 @@ private fun watchStrictly() {
     StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
     StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build())
 }
+
+private const val FACES_CRASHED = 10
 
 /** The process's [AppGraph], from any Context. */
 val Context.graph: AppGraph get() = (applicationContext as App).graph

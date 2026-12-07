@@ -244,6 +244,9 @@ object DiagnosticsText {
         line("listenFromPanel", s.listenFromPanel)
         // The safety check's listening (v1.26 — M61): whether its sweep strikes each key with the microphone listening.
         line("safetyCheckListens", s.safetyCheckListens)
+        // M90: the camera and the greeting (switches only: nothing about faces is ever in diagnostics).
+        line("cameraOn", s.cameraOn)
+        line("greetOn", s.greetOn)
     }
 
     fun updateLine(state: UpdateState): String = when (state) {

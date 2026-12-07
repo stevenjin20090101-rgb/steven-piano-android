@@ -67,6 +67,12 @@
          recorded. Not required: a tablet without a microphone installs as before. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- M90: the Camera (Piano › System › Camera, and the panel's Settings; off by default): the tablet's front camera, in
+         the faces process alone, sees who is at the piano and records the picture (never sound). As the tablet's device
+         owner the app grants itself the camera when the switch goes on; otherwise Android asks. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="true" />
@@ -81,6 +87,13 @@
     <!-- v1.23 — M55: the microphone Listening from the panel hears through; without one, the switch has nothing to allow. -->
     <uses-feature
         android:name="android.hardware.microphone"
+        android:required="false" />
+    <!-- M90: the front camera the Camera uses; without one, the switch says so. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.front"
         android:required="false" />
 
     <!-- No backup, and (Android 12+) no device-to-device transfer: the library stays on this device. Before Android 12
@@ -248,6 +261,16 @@
             android:name=".service.PowerService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- The camera (M90): its own process, `:faces`, so a crash, a hang or a slow model there never stalls or ends the
+             player, the power watches, the safety check or the web server, which stay in the main process. Bound by the
+             main process (calls with a deadline) and started in the foreground as `camera` while the Camera switch is on,
+             with a quiet "Camera on". Not exported: only the app reaches it. -->
+        <service
+            android:name=".faces.FacesService"
+            android:exported="false"
+            android:foregroundServiceType="camera"
+            android:process=":faces" />
 
         <!-- Where a silent install (device owner) reports; only the app's own explicit PendingIntent reaches it. -->
         <receiver
