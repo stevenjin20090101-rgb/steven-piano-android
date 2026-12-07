@@ -14,12 +14,16 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.Closeable
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
  * YuNet and SFace on the app's ONNX Runtime (1.28, never bumped) in the faces process (M90): the CPU alone, ONE intra-op
  * thread (so each run is the calling thread's own work, at the look thread's background priority), sequential, every
- * graph optimisation. The detector's input buffer is reused from look to look.
+ * graph optimisation. Called on the look thread alone. The inputs go in through direct buffers kept from look to look,
+ * filled in one bulk copy: handed a plain FloatBuffer, ONNX Runtime copies it a float at a time, which was most of a
+ * look's time on the emulator.
  */
 class OnnxFaces(detector: File, recognizer: File) : Closeable {
     private val env = OrtEnvironment.getEnvironment()
@@ -37,6 +41,8 @@ class OnnxFaces(detector: File, recognizer: File) : Closeable {
         throw e
     }
     private val input = FloatArray(3 * YuNet.SIZE * YuNet.SIZE)
+    private val inputBuffer = direct(input.size)
+    private val cropBuffer = direct(3 * FaceAlign.SIZE * FaceAlign.SIZE)
 
     /**
      * The faces in [rgb] (packed 0xRRGGBB, [width] x [height], at most 640 x 640): the frame goes in as BGR planes, padded
@@ -56,7 +62,7 @@ class OnnxFaces(detector: File, recognizer: File) : Closeable {
             }
         }
         val shape = longArrayOf(1, 3, YuNet.SIZE.toLong(), YuNet.SIZE.toLong())
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), shape).use { tensor ->
+        OnnxTensor.createTensor(env, filled(inputBuffer, input), shape).use { tensor ->
             yunet.run(mapOf(YUNET_INPUT to tensor)).use { result ->
                 fun read(name: String): FloatArray {
                     val buffer = (result.get(name).get() as OnnxTensor).floatBuffer
@@ -71,7 +77,7 @@ class OnnxFaces(detector: File, recognizer: File) : Closeable {
     /** SFace's feature for an aligned crop ([FaceAlign.crop]), at unit length. */
     fun feature(crop: FloatArray): FloatArray {
         val shape = longArrayOf(1, 3, FaceAlign.SIZE.toLong(), FaceAlign.SIZE.toLong())
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(crop), shape).use { tensor ->
+        OnnxTensor.createTensor(env, filled(cropBuffer, crop), shape).use { tensor ->
             sface.run(mapOf(SFACE_INPUT to tensor)).use { result ->
                 val buffer = (result.get(0) as OnnxTensor).floatBuffer
                 val out = FloatArray(buffer.remaining()).also { buffer.get(it) }
@@ -90,6 +96,17 @@ class OnnxFaces(detector: File, recognizer: File) : Closeable {
     companion object {
         private const val YUNET_INPUT = "input"
         private const val SFACE_INPUT = "data"
+
+        private fun direct(floats: Int): FloatBuffer = ByteBuffer.allocateDirect(floats * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+        /** [buffer] holding [values] (one bulk copy), from the start. */
+        private fun filled(buffer: FloatBuffer, values: FloatArray): FloatBuffer {
+            require(values.size == buffer.capacity()) { "The input is ${values.size} values, not ${buffer.capacity()}" }
+            buffer.clear()
+            buffer.put(values)
+            buffer.rewind()
+            return buffer
+        }
 
         /** Whether ONNX Runtime loads in this process (it ships for arm64-v8a alone). */
         fun available(): Boolean = try {

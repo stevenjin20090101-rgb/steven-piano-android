@@ -31,7 +31,7 @@ import java.util.Base64
  *   own address alone; through the relay it is a still at a time ([STILL]), which the page asks for every few seconds
  *   while it's visible, and for five minutes until "Keep watching": the relay's requests are counted against the
  *   Cloudflare account's free daily allowance, and the relay carries whole answers of at most 16 MB.
- * - A recorded minute is one MP4 of about 4.5 MB: byte ranges on the tablet's own address; through the relay (which
+ * - A recorded minute is one MP4 of about 4.5-7 MB: byte ranges on the tablet's own address; through the relay (which
  *   passes no Range) the whole file in one answer.
  */
 internal fun WebServer.facesRoutes(): List<Route> = listOf(

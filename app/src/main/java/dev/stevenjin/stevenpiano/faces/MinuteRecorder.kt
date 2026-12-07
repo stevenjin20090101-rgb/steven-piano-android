@@ -189,7 +189,10 @@ class MinuteRecorder(
     }
 
     companion object {
-        /** About 4.5 MB a minute at 640 x 480 and 15 frames a second. */
+        /**
+         * About 4.5 MB a minute at 640 x 480 and 15 frames a second; Android 13 and later may raise it to its own quality
+         * floor (0.92 Mb/s on the emulator, about 7 MB a minute), still well inside the relay's 16 MB body.
+         */
         const val BIT_RATE = 600_000
         const val KEY_EVERY_S = 2
         const val MINUTE_MS = 60_000L

@@ -51,10 +51,10 @@ object YuNet {
             for (r in 0 until rows) {
                 for (c in 0 until cols) {
                     val idx = r * cols + c
-                    val clsScore = out.cls[idx].coerceIn(0f, 1f)
-                    val objScore = out.obj[idx].coerceIn(0f, 1f)
+                    val clsScore = min(max(out.cls[idx], 0f), 1f)
+                    val objScore = min(max(out.obj[idx], 0f), 1f)
+                    if (clsScore * objScore < score * score) continue
                     val s = sqrt(clsScore * objScore)
-                    if (s < score) continue
                     val cx = (c + out.bbox[idx * 4]) * stride
                     val cy = (r + out.bbox[idx * 4 + 1]) * stride
                     val w = exp(out.bbox[idx * 4 + 2]) * stride
