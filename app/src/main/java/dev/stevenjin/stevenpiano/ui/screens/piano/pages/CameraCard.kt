@@ -49,7 +49,13 @@ internal fun CameraCard(gate: KioskGate) {
     val settings by graph.settings.collectAsStateWithLifecycle()
     val status by graph.faces.status.collectAsStateWithLifecycle()
     var refused by rememberSaveable { mutableStateOf(false) }
-    val setCamera: (Boolean) -> Unit = { on -> graph.appScope.launch { refused = on && graph.faces.setCamera(on) != null } }
+    // The setting is changed first, whichever way: off must always reach it (never behind an `on && …`).
+    val setCamera: (Boolean) -> Unit = { on ->
+        graph.appScope.launch {
+            val problem = graph.faces.setCamera(on)
+            refused = on && problem != null
+        }
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         refused = !granted
         if (granted) setCamera(true)
