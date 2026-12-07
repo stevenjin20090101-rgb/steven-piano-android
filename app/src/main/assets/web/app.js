@@ -154,6 +154,7 @@ import { create as createStudio } from './studio.js';
     if (path === ROOT + '/api/listen/start') return 'listen to the room';
     if (path === ROOT + '/api/keytest/start') return 'test every key';
     if (path === ROOT + '/api/system/tool') return 'install the update';
+    if (path === ROOT + '/api/faces/delete-everyone') return 'delete everyone the camera knows';   // M90
     return 'go on';
   }
 
@@ -217,6 +218,37 @@ import { create as createStudio } from './studio.js';
       throw new ApiError(401, data);
     }
     if (response.status === 202) return { status: 202, retryAfterMs: (data && data.retryAfterMs) || 500 };
+    throw new ApiError(response.status, data);
+  }
+
+  /**
+   * A file of the tablet's whole, as a Blob (M90: a recorded minute through the relay, which passes no byte ranges, played
+   * from memory); anything but 200 is an ApiError, as call()'s (the gate on 401, the offline card on 503).
+   */
+  async function callBlob(path) {
+    let response;
+    try {
+      response = await fetch(path, { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+    } catch (e) {
+      throw new ApiError(0, { message: "The tablet can't be reached." });
+    }
+    if (response.status === 200) return response.blob();
+    let data = null;
+    if ((response.headers.get('Content-Type') || '').includes('application/json')) {
+      try {
+        data = await response.json();
+      } catch (e) {
+        data = null;
+      }
+    }
+    if (response.status === 503 && data && data.error === 'offline') {
+      offline(true);
+      throw new ApiError(503, data);
+    }
+    if (response.status === 401) {
+      showGate();
+      throw new ApiError(401, data);
+    }
     throw new ApiError(response.status, data);
   }
 
@@ -532,7 +564,7 @@ import { create as createStudio } from './studio.js';
   // playing from 1100 px and in a sheet below it, the guests' requests at its top; the channels a segment of the Library
   // and Add music its sheet; System the first page of Settings, Guests a page there. Timed plays are gone, and 1.19's
   // addresses for those places with them (v1.27 — M63): an address names one of the five, else Now playing.
-  const SECTIONS = ['now', 'library', 'quiet', 'studio', 'settings'];
+  const SECTIONS = ['now', 'library', 'quiet', 'studio', 'people', 'settings'];   // M90: People, the camera's
   const besideQuery = window.matchMedia('(min-width: 1100px)');
   const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** Reduced motion: every change is a cut (style.css cuts the rest). */
@@ -562,6 +594,7 @@ import { create as createStudio } from './studio.js';
     if (section === 'library') sections.library.show();
     if (section === 'settings') openSettings();
     if (section === 'quiet') openQuiet();
+    if (section === 'people') openPeople();
     if (section === 'studio') sections.studio.show();
     render(state);
     sections.now.shown(section === 'now');
@@ -663,6 +696,7 @@ import { create as createStudio } from './studio.js';
     if (section === 'studio') sections.studio.render();
     if (section === 'settings') moduleRender(modules.settings);
     if (section === 'quiet') moduleRender(modules.quiet);
+    if (section === 'people') moduleRender(modules.people);
   }
 
   // ---- The sheets (v1.20 — M53): Up next below 1100 px, Add music; the editors' glass, rising as they open --------
@@ -1192,6 +1226,8 @@ import { create as createStudio } from './studio.js';
     put,
     post,
     callBinary,
+    /** M90: a file of the tablet's whole, as a Blob (a recorded minute through the relay). */
+    blob: callBlob,
     toast,
     failed,
     state: () => state,
@@ -1240,6 +1276,8 @@ import { create as createStudio } from './studio.js';
   const modules = {
     settings: { body: 'settings-body', tools: 'settings-tools', load: () => import('./settings.js'), loading: null, module: null, page: null, showing: false, failed: false },
     quiet: { body: 'quiet-body', tools: 'quiet-tools', load: () => import('./quiet.js'), loading: null, module: null, page: null, showing: false, failed: false },
+    // M90: the camera's People page (Live, People, Visitors, Played by, Recordings).
+    people: { body: 'people-body', tools: 'people-tools', load: () => import('./people.js'), loading: null, module: null, page: null, showing: false, failed: false },
   };
 
   /** [key]'s module, imported once: it, or null (and failed) while it is not there or not one. */
@@ -1306,6 +1344,15 @@ import { create as createStudio } from './studio.js';
     if (m.failed) return;
     loadModule('quiet').then(() => {
       if (section === 'quiet' && modulePage(m)) moduleShow(m);
+    });
+  }
+
+  /** People (M90): people.js's page once it is in; while it is not there, the section's head alone. */
+  function openPeople() {
+    const m = modules.people;
+    if (m.failed) return;
+    loadModule('people').then(() => {
+      if (section === 'people' && modulePage(m)) moduleShow(m);
     });
   }
 

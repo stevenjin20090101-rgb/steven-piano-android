@@ -1,0 +1,157 @@
+/* ============================================================================
+   Steven Piano - Android player for the self-playing acoustic piano
+   Copyright (c) 2026 Steven Jin <stevenjin20090101@gmail.com>
+   Original author & creator: Steven Jin.
+   Licensed under the MIT License (see LICENSE). This copyright and attribution
+   notice MUST be preserved in all copies or substantial portions of the work.
+   Authorship provenance (Ed25519 fingerprint): eab16a502f679465  - see PROVENANCE.md
+   ============================================================================ */
+
+/* The People page (M90; people.js links it once). Monochrome as the rest of the panel: the camera's frames carry their
+   own boxes (white for someone unknown, ink on paper for a name); nothing here is red (notes only) or amber (attention),
+   and nothing moves on its own. */
+
+.people-page { gap: 16px; }
+
+.people-switch { justify-self: start; max-width: 100%; overflow-x: auto; }
+
+.people-status { padding: 0 4px; }
+
+.people-view { display: grid; gap: 16px; }
+
+/* ---- Live ------------------------------------------------------------------------------------------------------- */
+
+.people-live { overflow: hidden; }
+
+.people-live-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--surface);
+}
+
+.people-live-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 0 4px; }
+
+/* ---- People ----------------------------------------------------------------------------------------------------- */
+
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+
+.people-card {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.people-face {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  color: var(--tertiary);
+}
+
+.people-face.small { width: 56px; height: 56px; border-radius: 12px; }
+
+.people-face img, .people-snap img, .people-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.people-face .glyph { width: 28px; height: 28px; }
+
+.people-words { min-width: 0; }
+
+.people-name { overflow: hidden; font-size: 17px; line-height: 22px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.people-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.people-more {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.people-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+
+.people-name-form .people-field { flex: 1 1 140px; min-width: 0; color: var(--primary); font: inherit; }
+
+.people-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--hairline); }
+
+.people-pair { display: flex; gap: 6px; }
+
+.people-ask-line { flex: 1 1 160px; min-width: 0; }
+
+.people-ask-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---- Visitors ----------------------------------------------------------------------------------------------------- */
+
+.people-day { flex: none; width: 110px; }
+
+.people-bar-track { flex: 1; min-width: 40px; height: 6px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--primary) 8%, transparent); }
+
+.people-bar { display: block; height: 100%; border-radius: 3px; background: var(--secondary); }
+
+.people-snap {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  color: var(--tertiary);
+}
+
+/* ---- Recordings --------------------------------------------------------------------------------------------------- */
+
+.people-minutes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+
+.people-minute {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.people-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  color: var(--tertiary);
+}
+
+.people-minute:focus-visible .people-thumb { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.people-minute-time { font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.people-player { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-card); background: var(--elevated); }
+
+.people-player[hidden] { display: none; }
+
+.people-player-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.people-video { display: block; width: 100%; max-height: 70vh; border-radius: 10px; background: var(--surface); }
+
+@media (max-width: 599px) {
+  .people-day { width: 84px; }
+  .people-card { grid-template-columns: 56px minmax(0, 1fr); }
+  .people-card > .people-face { width: 56px; height: 56px; }
+}

@@ -88,6 +88,9 @@ object WebAssets {
         // Quiet times (v1.20 — M54): the page's module, imported the first time its section shows, and its own styles, which it links.
         "/quiet.js" to Asset("quiet.js", JS),
         "/quiet.css" to Asset("quiet.css", CSS),
+        // People (M90): the camera's page, imported the first time its section shows, and its own styles, which it links.
+        "/people.js" to Asset("people.js", JS),
+        "/people.css" to Asset("people.css", CSS),
     )
 
     val PUBLIC: Map<String, Asset> = mapOf(

@@ -351,4 +351,9 @@ class FakeWebBackend(override val uploadDir: File) : WebBackend {
     }
 
     override suspend fun keyTestStop() = record("keytest stop")
+
+    /** M90: the camera's panel, when a test gives one; none by default (an app without the camera: its routes are 404). */
+    var faces: FacesPanel? = null
+
+    override fun faces(): FacesPanel? = faces
 }

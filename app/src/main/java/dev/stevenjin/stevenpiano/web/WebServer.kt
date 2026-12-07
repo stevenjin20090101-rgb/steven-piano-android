@@ -846,7 +846,7 @@ fun securityHeaders(host: String, scheme: String = "http"): List<Pair<String, St
     "X-Frame-Options" to "DENY",
     "Referrer-Policy" to "no-referrer",
     "Content-Security-Policy" to
-        "default-src 'self'; img-src 'self' data:; connect-src 'self' ${if (scheme == "https") "wss" else "ws"}://$host; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "default-src 'self'; img-src 'self' data:; connect-src 'self' ${if (scheme == "https") "wss" else "ws"}://$host; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; media-src 'self' blob:",
     "Cross-Origin-Resource-Policy" to "same-origin",
 )
 

@@ -31,6 +31,9 @@ const NOTES = {
   webGuests: "Anyone with the poster's code can ask for a piece",
   webApproveFirst: 'A request waits for you before it plays',
 };
+/** The camera's switches in the tablet's words (ui/FacesCopy.kt, M90). */
+const CAMERA_NOTE = "The front camera learns who comes to the piano and records the minutes with movement. Everything stays on this tablet; recordings are kept 7 days. No sound.";
+const GREET_NOTE = 'Says hi on the tablet\'s screen to people ticked Greet on the People page. No one else\'s name is ever shown there.';
 const FULL_POWER_ON =
   "Full power is on: every note strikes at full strength, and the piano's power boards stay steady. It stays on until someone switches it off.";
 const FULL_POWER_OFF_TITLE = 'Turn Full power off?';
@@ -830,6 +833,69 @@ export function create(host, body, tools) {
     ];
   }
 
+  // ---- Camera (M90: the Camera and Greeting switches, as the tablet's Camera card has them) -----------------------------
+
+  /** The camera's status from GET /api/faces ({camera, greet, allowed, state, problem, progress, recording}), or null. */
+  let faces = null;
+  let facesState = 'idle';   // idle, loading, ready, absent (no camera in this app), failed
+
+  async function loadFaces() {
+    if (facesState === 'loading') return;
+    facesState = 'loading';
+    try {
+      faces = await host.get(host.ROOT + '/api/faces');
+      facesState = 'ready';
+    } catch (e) {
+      facesState = e && e.status === 404 ? 'absent' : 'failed';
+      if (facesState === 'failed') host.failed(e);
+    }
+    update();
+  }
+
+  function cameraSummary() {
+    if (facesState === 'idle') loadFaces();
+    if (!faces) return facesState === 'absent' ? 'Not in this app' : '';
+    if (!faces.camera) return 'Off';
+    return faces.greet ? 'On · greeting on' : 'On';
+  }
+
+  async function sendCamera(change) {
+    try {
+      await host.put(host.ROOT + '/api/faces/settings', change);
+    } catch (e) {
+      host.failed(e);   // 409 not-allowed: the tablet hasn't allowed the camera, in its words
+    }
+    facesState = 'idle';
+    loadFaces();
+  }
+
+  function buildCamera() {
+    loadFaces();
+    const known = () => !!faces;
+    const camera = () => (faces ? !!faces.camera : null);
+    const greet = () => (faces ? !!faces.greet : null);
+    const line = h('p', { class: 'note pane-line' });
+    controls.push({
+      update() {
+        let text = '';
+        if (facesState === 'absent') text = "This tablet's app has no camera.";
+        else if (faces && faces.camera && faces.state === 'models') text = faces.progress >= 0 ? `Fetching the face models… ${faces.progress}%` : 'Fetching the face models…';
+        else if (faces && faces.camera && faces.state !== 'on' && faces.problem) text = faces.problem;
+        else if (faces && faces.camera && faces.state === 'on') text = faces.recording ? 'The camera is on and recording.' : 'The camera is on.';
+        if (line.textContent !== text) line.textContent = text;
+        line.hidden = !text;
+      },
+    });
+    return [
+      h('section', { class: 'card', 'aria-label': 'Camera' },
+        row('Camera', [h('span', { class: 'meta', text: CAMERA_NOTE })],
+          switchControl('Camera', camera, (on) => sendCamera({ camera: on }), known), known),
+        row('Greeting', [h('span', { class: 'meta', text: GREET_NOTE })],
+          switchControl('Greeting', greet, (on) => sendCamera({ greet: on }), known), known)),
+      line,
+    ];
+  }
+
   // ---- Panel (this browser's appearance, Album colours behind the player, and Sign out) ---------------------------------
 
   const appearanceNow = () => {
@@ -895,6 +961,7 @@ export function create(host, body, tools) {
       { key: 'playback', title: 'Playback', glyph: 'g-play' },
       ...piano.map((p) => ({ key: p.key, title: p.title, glyph: PIANO_GLYPHS[p.key] || 'g-piano', piano: true })),
       { key: 'guests', title: 'Guests', glyph: 'g-guests' },
+      { key: 'camera', title: 'Camera', glyph: 'g-camera' },   // M90
       { key: 'panel', title: 'Panel', glyph: 'g-grid' },
     ];
   }
@@ -907,6 +974,7 @@ export function create(host, body, tools) {
       if (guestsOpen() === null) return '';
       return guestsOpen() ? (approveFirst() ? 'On · approve first' : 'On') : 'Off';
     }
+    if (page.key === 'camera') return cameraSummary();
     if (page.key === 'playback') {
       if (!prefs) return 'Tempo, velocity, expression';
       const expression = EXPRESSIONS.find(([wire]) => wire === prefValue('expression'));
@@ -1013,7 +1081,7 @@ export function create(host, body, tools) {
       paneKey = key;
       controls = [];
       paneTitle.textContent = page.title;
-      const build = { playback: buildPlayback, panel: buildPanel, guests: buildGuests, system: buildSystem }[page.key];
+      const build = { playback: buildPlayback, panel: buildPanel, guests: buildGuests, camera: buildCamera, system: buildSystem }[page.key];
       fill(paneBody, build ? build() : buildPiano(page.key));
     }
     for (const control of controls) control.update();

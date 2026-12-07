@@ -267,7 +267,7 @@ internal fun WebServer.routeTable(): List<Route> = listOf(
         backend.keyTestStop()
         noContent()
     },
-)
+) + facesRoutes()   // M90: the People page and Settings › Camera (FacesRoutes.kt)
 
 /**
  * The genre a Library read asks for (v1.14 — M37, the panel's switch): absent, every piece; `genre=classical` or
@@ -380,7 +380,7 @@ private suspend fun WebServer.confirm(call: Call): Response {
  * M56): Listen, Test every key and Install the update. The panel then asks for the PIN (`POST /api/confirm`) and sends the
  * request once more. Null when it may go on.
  */
-private fun WebServer.needsConfirm(call: Call): Response? =
+internal fun WebServer.needsConfirm(call: Call): Response? =
     if (sessions.confirmed(call.token)) null else refuse(403, "confirm", "Confirm it's you: enter the tablet's PIN.")
 
 private suspend fun WebServer.guestRequest(call: Call): Response {
