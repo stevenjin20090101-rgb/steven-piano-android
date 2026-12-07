@@ -559,5 +559,12 @@
     "minSdk": 26,
     "tag": "v1.50",
     "publishedAt": "2026-12-05"
+  },
+  {
+    "versionCode": 62,
+    "versionName": "1.51",
+    "notes": "The piano can see who comes to it, off until switched on: the tablet's front camera learns faces, counts visitors, notes who played each piece and records the minutes when someone is there (kept 7 days, no sound). The web panel's new People page shows the live view with names, visitors, who played and the recordings, and lets you name, join and delete people. Greeting says hi on the tablet, only to people ticked on the panel. Everything stays on the tablet.",
+    "tag": "v1.51",
+    "draft": true
   }
 ]

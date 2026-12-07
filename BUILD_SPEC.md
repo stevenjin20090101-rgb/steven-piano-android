@@ -417,3 +417,7 @@ confirm. CSP gains `media-src 'self' blob:`. The tablet: `CameraCard` (Piano ›
 greeting card (`FacesOverlays`). Not settled: Delete everyone empties the file, so person ids start again (nothing of the
 old ones is left to inherit); after a crash the camera is refused ~5 s and retried after 30 s; a minute left undecided by
 a crash is kept until the 7 days. Emulator: boot with `-camera-front emulated` and push the models with `run-as`.
+
+## The release: 1.51 (versionCode 62)
+
+The piano can see who comes to it, off until switched on: the tablet's front camera learns faces, counts visitors, notes who played each piece and records the minutes when someone is there (kept 7 days, no sound). The web panel's new People page shows the live view with names, visitors, who played and the recordings, and lets you name, join and delete people. Greeting says hi on the tablet, only to people ticked on the panel. Everything stays on the tablet.
