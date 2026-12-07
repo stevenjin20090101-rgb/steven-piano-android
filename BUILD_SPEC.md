@@ -430,3 +430,7 @@ or not. The panel drops the People section and its menu items (`PEOPLE_HERE = RO
 (`host.RELAYED`) through the relay; the phones' tab bar sizes itself to five or six places. The relay-only still and
 whole-minute paths in `people.js` stay but are no longer reached. Test: `FacesRoutesTest` — every camera route through
 the relay, with a good relay session, is 404 and reaches nothing.
+
+## The release: 1.52 (versionCode 63)
+
+The camera's People page and Settings › Camera are now only on the web panel opened over Tailscale; on the internet link they are gone and the tablet refuses every camera request there.

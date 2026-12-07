@@ -570,5 +570,12 @@
     "minSdk": 26,
     "tag": "v1.51",
     "publishedAt": "2026-12-07"
+  },
+  {
+    "versionCode": 63,
+    "versionName": "1.52",
+    "notes": "The camera's People page and Settings › Camera are now only on the web panel opened over Tailscale; on the internet link they are gone and the tablet refuses every camera request there.",
+    "tag": "v1.52",
+    "draft": true
   }
 ]
