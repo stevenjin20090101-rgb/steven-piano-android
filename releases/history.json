@@ -564,7 +564,11 @@
     "versionCode": 62,
     "versionName": "1.51",
     "notes": "The piano can see who comes to it, off until switched on: the tablet's front camera learns faces, counts visitors, notes who played each piece and records the minutes when someone is there (kept 7 days, no sound). The web panel's new People page shows the live view with names, visitors, who played and the recordings, and lets you name, join and delete people. Greeting says hi on the tablet, only to people ticked on the panel. Everything stays on the tablet.",
+    "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.51/steven-piano-1.51.apk",
+    "sha256": "9c4747af3486d90a3ad87f35a400bb1b1caab12a66fce7e29c96610ca92db843",
+    "sizeBytes": 14709336,
+    "minSdk": 26,
     "tag": "v1.51",
-    "draft": true
+    "publishedAt": "2026-12-07"
   }
 ]
