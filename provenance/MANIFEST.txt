@@ -5,12 +5,12 @@
 
 cb0ae805ea2d82b41bf921fdf79382e17197653ee23c65ce75c4031925c7203c  .gitignore
 dc2062880b9c759ea409d7cb61cc42d07585953def444ce8a253ce33943a7bf2  AUTHORS
-3b5aa608081c2b94dcee0f6dbb30dc9481426e538f3453597e7b48ab1340c7f3  BUILD_SPEC.md
-a2cdd169dfa1ce7b22809909152ccafe89578f32bbb8dd6dbbf9f6228a3b2c60  DESIGN.md
+20f4ba3fe02e05e8a6b55c1b906d9228415e219cb14d62856facf8e7fecc3af9  BUILD_SPEC.md
+1f3f632d67ad131beacbab2f06d5c682a3dd6edf76d294e45437700efc41701f  DESIGN.md
 8fd886face2eb6212f28f4d89f19f8b0170b398b56dc38ca51b2f93cd65646a6  LICENSE
 0105a012f251da8d5994e8be96da68a93ab9238ddbba266b56e0e87132112a1e  PROVENANCE.md
-343f9110acd2968e5dd58741bceb67976cc647e4e6cbedc82d480bd0f6ca56d7  README.md
-75d95b2efd3f517be8665bb429ce158701932fe612c3cbbfd7238e20a81d926e  app/build.gradle.kts
+f44ca350c74243feb3f63fad316749e4abdade77199c634a77ce19b2d8e5b9d4  README.md
+ea0e2af9171630d7dab0f09d8c1c7823ffc326a77891313bc90c8ddf49f499a5  app/build.gradle.kts
 f94accd7845df0fb3f72b64e557f3f5be107e051e5021c29014763f1ad120e2f  app/lint.xml
 6b7f994b74ba959befd433a63b89556d428ad9dcef74bb1dff76a179cde45610  app/proguard-rules.pro
 73b37e38ae9ea3d6c5bf03a67cd5c097588670b54133c86c1f5d41d1b813d599  app/src/debug/AndroidManifest.xml
@@ -36,7 +36,7 @@ cd5f3111fa134c56bd9f9628c6761fe2f1d6396be8cfbb1c86a99dbfc82687c4  app/src/debug/
 a9fbe4dab2510b85a7b8af9e8604b3ff34481a63693a9ab16cf5e0d5c48b3a7e  app/src/debug/res/xml/network_security_config.xml
 436397fc3ef13696fa1669bf6d0f5ccbd70d0d202477172db6fcc6746fd65691  app/src/debug/res/xml/test_midi_device.xml
 e3c23fbccc179025352f5086ef42c249fdd9017932963fbb06ec9f467601ebf1  app/src/main/AndroidManifest.xml
-2ab2f26d9f3ffbe2557e9eb8d9fa1b7e6ae12680b50af630da85735fa33f1e14  app/src/main/assets/web/app.js
+8b10e3e32be1d90b11198ee9bd788d1f71a5b9a98fd6a774ad16db226ca1c8a7  app/src/main/assets/web/app.js
 0610e3ced851862e4ebc78e3b7d26aed987697a392f44be68703267392c81db2  app/src/main/assets/web/clock.js
 f7e1ce241a0ad5c22bb5e75bc09220fdd2674c217acf04e2b7eaaee3175a34a4  app/src/main/assets/web/covers.js
 c836eb746600038f7687370a6bcedfddf517494aece67c819a15b234b34ef410  app/src/main/assets/web/index.html
@@ -51,9 +51,9 @@ ff83178877c4d3f6137a339edcd05c7b458ef3d7d81590bbb291157455b73d3f  app/src/main/a
 e3ee20ae142346386dc127f2b59a641d1e469cab7ee6228fb61ed4fc593f2b66  app/src/main/assets/web/request.js
 6b41b3c66c3167958fffc68461ed7752be6aaa2640694889ad019deb6f5ade24  app/src/main/assets/web/roll.js
 8504eec73df2cf5059aebbe3c5c4fbb74f99f10c98036680ad3ce0ef2df7b96f  app/src/main/assets/web/score.js
-410b9ae7257b7ba089f25e4c5bb2e5657c1ba36898e1d39671429e80f2ae68a1  app/src/main/assets/web/settings.js
+486917c7eae9572396537f7e49eebdbfc98b9049870ac85ec36e23298b006ecf  app/src/main/assets/web/settings.js
 eb578e57f351113af8f6f809aa913ecb5e97974834d26b7bcd22f032277e8c98  app/src/main/assets/web/studio.js
-970ea3ff444fbf7e5a1be40a5b00c65401f9fbdaea55fac80d72909e6a5f3d67  app/src/main/assets/web/style.css
+984aeca18d89405ed486c7c03dc92efe702fe860a664697683ac48d32366cdf2  app/src/main/assets/web/style.css
 67aa6b6627f2193c409b76562f9312268d2570ef765a60f4c732d67d96dbef1e  app/src/main/assets/web/system.css
 56697785ea75e9bb853cc9225265a91604fe8725a45288a21acdc895899cfeb6  app/src/main/assets/web/system.js
 485e6f62be6ccf3eb5521e674eb7f1800d57452ab63e79e03c61b341b61fc480  app/src/main/assets/web/ui.js
@@ -68,7 +68,7 @@ eb578e57f351113af8f6f809aa913ecb5e97974834d26b7bcd22f032277e8c98  app/src/main/a
 559e20d1ded2b67b31949b9770279e5fd5b540fadf91d3fcd6738654a4cc5ea1  app/src/main/java/dev/stevenjin/stevenpiano/LibraryWiring.kt
 98398c915ad59242a6cd6416fe525bf85fcc4453e4504bc12d80e8235bc63bb6  app/src/main/java/dev/stevenjin/stevenpiano/MainActivity.kt
 49ff9443e35d5aa085749389ccda49b3dd6ddeb519a473941c573bbd1ae8af03  app/src/main/java/dev/stevenjin/stevenpiano/PowerWiring.kt
-c15322d53079618ee0490ada675011541608df3f7dff4f8a7b90ba00db412ee4  app/src/main/java/dev/stevenjin/stevenpiano/Provenance.kt
+890b8da88ef9d3be10d355b5e6d0fea3ffe8729560845bf2dc68fba628ce2fb7  app/src/main/java/dev/stevenjin/stevenpiano/Provenance.kt
 2efdd52b8a15b0b2e27424a60af1e964183345561fd965cefbec37c7c2784298  app/src/main/java/dev/stevenjin/stevenpiano/RemoteActions.kt
 204effd02706c126574c9bfec25f3538924db987a124880acf33defb5186393b  app/src/main/java/dev/stevenjin/stevenpiano/SafetyWiring.kt
 1ee55244eca6c9cc838d2d3fb7c5806ab7bf6d17e83fd01e857740adf288bc2a  app/src/main/java/dev/stevenjin/stevenpiano/SharedFiles.kt
@@ -358,7 +358,7 @@ fb1e6e87370b2a377400795f781e8f1a40d63e556e447e5ae2104b232f36c538  app/src/main/j
 8268bdf4374b47868fc3d3efade321fefa7e5cae71a16a0aab93d9a3cf7b26f5  app/src/main/java/dev/stevenjin/stevenpiano/ui/ArtworkCopy.kt
 d7e7a727a9f88088ed4e155b7866b93346f04dcbda5b36b8a6829b210844bd4a  app/src/main/java/dev/stevenjin/stevenpiano/ui/BoardAddressCopy.kt
 f29e3db068e7d18781a8ca9bd4f867d7094b6a87c00e015eee50175c999329ca  app/src/main/java/dev/stevenjin/stevenpiano/ui/ChannelCopy.kt
-25fcd5c789e94f21772564899d03a14924f43dc46c5e841073ca74e0e83a3753  app/src/main/java/dev/stevenjin/stevenpiano/ui/FacesCopy.kt
+faaf72a91d8333a6f40d1f7d1ff767825d446a80914f87f5f841b246782219d6  app/src/main/java/dev/stevenjin/stevenpiano/ui/FacesCopy.kt
 40b9bd81ed6b873ade9a63067c4d2a517e9cff9587884d15338c45c953ffe1f0  app/src/main/java/dev/stevenjin/stevenpiano/ui/FirmwareCopy.kt
 d86e0cb205d26e61abd8df7773df1c77b13d1b6397aea5611fc8f3bf936af2b0  app/src/main/java/dev/stevenjin/stevenpiano/ui/Format.kt
 4417df5a13cd185a2a6dc7b21d43fec4c9bf1012bf52c0fde888b21b7d19d75c  app/src/main/java/dev/stevenjin/stevenpiano/ui/IdleWatch.kt
@@ -546,7 +546,7 @@ c0f7283b25d5fd67a3a82fdf47887e3a42c6efebd743a75b2e8a255fc11fe7d9  app/src/main/j
 6dad36c816b212dfe2465a39c2d9d2f194175701dd14a0ae1e180c4995e521af  app/src/main/java/dev/stevenjin/stevenpiano/update/VerifiedDownloader.kt
 fbd3b173534c334a2728083cee5efce5a07d105ad65e8e28db81eab8bc32ff1a  app/src/main/java/dev/stevenjin/stevenpiano/web/AppWebBackend.kt
 5f2221e0cfb4d2d05616e496b9b0ebab1e17b58dba1da7d6a34c784632a46431  app/src/main/java/dev/stevenjin/stevenpiano/web/FacesPanel.kt
-2ae66588323ff509e68350f0e1a9b231fea7a84aa7ce75b83869bfd9c127e014  app/src/main/java/dev/stevenjin/stevenpiano/web/FacesRoutes.kt
+8bd46faf39bc92ad71e1d1a784eeeb1f9fe970a26d12042f29a82da093aea863  app/src/main/java/dev/stevenjin/stevenpiano/web/FacesRoutes.kt
 291a1a3ee6443eb175572e34703af8ace5a4f2c401c276411198a5f8c2fa0482  app/src/main/java/dev/stevenjin/stevenpiano/web/GuestRequests.kt
 9cfe53a9e1b2c0b4cfa2ac596715be618676265ccb1249f2a4a49f1bdd74b77e  app/src/main/java/dev/stevenjin/stevenpiano/web/NowViews.kt
 15b91244c85aa24de59a5b923423c095c221f4b2caad8ba6ddf0c44dd97e375f  app/src/main/java/dev/stevenjin/stevenpiano/web/Poster.kt
@@ -903,7 +903,7 @@ e63f7159f6e69b1d70ffb45be932d7b4ab544b9e61b747a69027dfddd11b4edb  app/src/test/j
 1c5231ab5e9da5e31821d2ba23e48496ef35991b9ad5f98ece438f76bbd76bcd  app/src/test/java/dev/stevenjin/stevenpiano/update/UpdateManifestTest.kt
 52f6b2381a308e11b4fd4148cadf1659377b710a25888d0affe9c13e252daf3e  app/src/test/java/dev/stevenjin/stevenpiano/update/UpdateSourceTest.kt
 9629771d2c92922bd3c187d2706a2d9ab797aaba62cc363e76abdb3473df72b1  app/src/test/java/dev/stevenjin/stevenpiano/update/VerifiedDownloaderTest.kt
-b1b3b1b038945d354997ca7266b237f58694069f83888a7098ffa59433127098  app/src/test/java/dev/stevenjin/stevenpiano/web/FacesRoutesTest.kt
+2adb4c7991bc8df285df7901bca1fb33a555e3ad8ab4183345723331e5ca4a51  app/src/test/java/dev/stevenjin/stevenpiano/web/FacesRoutesTest.kt
 1d69a4f799746fe5f0cc5737d7d61c5724310930259eb484d0d41ec8764d3f1f  app/src/test/java/dev/stevenjin/stevenpiano/web/FakeSessionStore.kt
 330a74e9a6e56bbffda99981bf3ddf5de16f5c8ed26f6f248c4ff219542e360e  app/src/test/java/dev/stevenjin/stevenpiano/web/FakeWebBackend.kt
 674b6fa01be21ff8fcce6c4b33f3d85e6c5b5be298f7662daa45b5ec2e511b32  app/src/test/java/dev/stevenjin/stevenpiano/web/GuestRequestsTest.kt
