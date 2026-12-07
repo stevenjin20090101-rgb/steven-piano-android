@@ -196,6 +196,7 @@ fun SystemPage(vm: PianoViewModel, gate: KioskGate, onOpenPage: (SettingsPage) -
             { ControllerCard(mode, diag, instrument, parts) },
             { PianoCard(vm, mode, diag, link, instrument, parts, onOpenPage) },
             { ListenCard(vm, gate) },   // v1.23 — M55: Listening from the panel, and Test every key
+            { CameraCard(gate) },   // M90: the camera, and the greeting
             { RunningCard(vm, system, link) },
             { TodayCard(day) },
             { ToolsCard(vm, gate) },

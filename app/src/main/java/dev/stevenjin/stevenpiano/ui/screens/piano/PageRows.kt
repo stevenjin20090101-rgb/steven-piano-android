@@ -12,6 +12,7 @@ package dev.stevenjin.stevenpiano.ui.screens.piano
 import androidx.compose.runtime.Immutable
 import dev.stevenjin.stevenpiano.ui.FirmwareCopy
 import dev.stevenjin.stevenpiano.ui.InstrumentCopy
+import dev.stevenjin.stevenpiano.ui.FacesCopy
 import dev.stevenjin.stevenpiano.ui.ListenCopy
 import dev.stevenjin.stevenpiano.ui.LockCopy
 import dev.stevenjin.stevenpiano.ui.PlaybackCopy
@@ -108,6 +109,8 @@ object PageRows {
     // ---- THIS TABLET › System › Listen and test (v1.23 — M55) ------------------------------------------------------------
     val LISTEN_FROM_PANEL = AppRow("system.listen", ListenCopy.SWITCH, SettingsPage.System, ListenCopy.TITLE, listOf("microphone", "mic", "listen", "hear the room", "privacy"))
     val TEST_EVERY_KEY = AppRow("system.keytest", ListenCopy.TEST, SettingsPage.System, ListenCopy.TITLE, listOf("stuck key", "key test", "sweep", "dead key", "microphone"))
+    val CAMERA = AppRow("system.camera", FacesCopy.SWITCH, SettingsPage.System, FacesCopy.TITLE, listOf("faces", "people", "visitors", "recording", "video", "privacy"))   // M90
+    val GREETING = AppRow("system.greeting", FacesCopy.GREET_SWITCH, SettingsPage.System, FacesCopy.TITLE, listOf("greet", "hello", "welcome", "names"))   // M90
 
     // ---- THIS TABLET › Display ----------------------------------------------------------------------
     const val APPEARANCE_SECTION = "Appearance"
@@ -149,7 +152,7 @@ object PageRows {
         PLAY_ANYWAY, ADD_SECTION,
         WEB_PANEL, WEB_ADDRESS, WEB_PIN, OVER_INTERNET, RELAY_ADDRESS, ENROL, FORGET_CLOUD,
         GUESTS_CAN_REQUEST, APPROVE_FIRST, POSTER,
-        FIND_COVERS, RECONNECT, LISTEN_FROM_PANEL, TEST_EVERY_KEY,
+        FIND_COVERS, RECONNECT, LISTEN_FROM_PANEL, TEST_EVERY_KEY, CAMERA, GREETING,
         APPEARANCE, MONOCHROME, ALBUM_BACKDROP, RESTING, RESTING_BACKGROUND, RESTING_SHOWS,
         KIOSK_MODE, KIOSK_UNLOCK, KIOSK_PIN,
         CHECK_AUTOMATICALLY, CHECK_FOR_APP_UPDATES,
