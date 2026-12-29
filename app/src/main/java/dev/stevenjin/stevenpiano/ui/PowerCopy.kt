@@ -95,6 +95,10 @@ object PowerCopy {
     fun unsafe(why: PlugUnsafe): String = when (why) {
         PlugUnsafe.STUCK -> "Nothing plays: the power plug may be stuck on, so the tablet can't cut the 24 V. Unplug the supply and check the plug."
         PlugUnsafe.SILENT -> "Nothing plays: the power plug isn't answering, so the tablet can't cut the 24 V. Check that it's plugged in and near the tablet."
+        // v1.53
+        PlugUnsafe.TABLET_LOW -> "Nothing plays: the tablet's battery is almost empty, so the piano's power is off. Charge the tablet to play again."
+        PlugUnsafe.TABLET_STOPPING -> "The tablet is shutting down, so the piano's power is off."
+        PlugUnsafe.TABLET_COVERED -> "The piano's power is off for a moment, in case the tablet is shutting down. Try again in a few seconds."
     }
 
     // ---- v1.40 — M78: the cool-down after a fault CUT (its words: SafetyCopy.cooling) -------------------------------------

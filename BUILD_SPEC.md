@@ -434,3 +434,33 @@ the relay, with a good relay session, is 404 and reaches nothing.
 ## The release: 1.52 (versionCode 63)
 
 The camera's People page and Settings › Camera are now only on the web panel opened over Tailscale; on the internet link they are gone and the tablet refuses every camera request there.
+
+# v1.53 — the 24 V off before the tablet stops, held notes at full power
+
+Steven (2026-12-28): "when the tablet is about to shut down, the power should shut down on the SwitchBot", and with PWM on, a
+key held down should be at full power. The SwitchBot has no timer, so a tablet that stops leaves the 24 V as it was.
+
+- **The battery** (`TabletBattery`, `RailKeeper.tabletBattery`, from every `ACTION_BATTERY_CHANGED`): at 10% or less and not
+  charging (or "charging" with nothing plugged in: `BatteryReading.onCharger`), or 3% or less even while charging, every want ends, what plays on the piano stops and the plug is CUT at once,
+  outside the routine's turn. Over at 15%, or 5% while charging; then the On hours' want comes back if it held or began
+  meanwhile (never one a fault ended). Put off during a firmware update, until its outcome.
+- **The power menu** (`RailKeeper.covered`, from `MainActivity.onWindowFocusChanged`): Android announces a shutdown and takes
+  Bluetooth down at the same moment, so the plug is CUT before, when a panel of Android's comes over the app (the app resumed,
+  the focus in none of its windows: the power menu, the notifications, a system dialog; apps aren't told which, and no
+  broadcast says so). Only with nothing using the piano: a piece plays on. Back 2 s after the app is in front again, 2 minutes
+  at most, with the On hours or Turn the piano on as they were. Android 10 and later.
+- **Android's shutdown or restart** (`RailKeeper.tabletStopping`, from `ACTION_SHUTDOWN`, a receiver registered for the life of
+  the process): the same CUT, three tries, 8 s at most (Android waits 10 s). It seldom gets there: on the emulator Bluetooth
+  began to go off within 10 ms of the broadcast and was off after 0.3 s. How it went is kept (`last_shutdown`) and logged at
+  the next start, when the app CUTs anyway. So a shutdown in the middle of a piece may leave the 24 V on, and a tablet switched
+  off by holding its power button, or that crashes, sends nothing: the outlet timer stays the backstop.
+- All are reasons of `plugUnsafe()` (`TABLET_LOW`, `TABLET_COVERED`, `TABLET_STOPPING`), so every start is refused as with a silent plug. Not
+  faults: no cool-down, no safety check. A refused guest play no longer lets go of the piano.
+- **Held notes** (`Hybrid.windowDue`): Full power switched off (tablet, panel, or the loudness steps' calibration once its
+  settings are read again) sends `strikewin 100` first, on a piano with `!hybridproto=1` and the window off. PWM then only
+  throws the hammer; a window someone set, or switched off afterwards, is left alone.
+
+Tests: `RailKeeperTest` (the shutdown mid-piece, while waking and with a plug that misses the first try; the battery with
+the On hours, a fault, an update, another instrument; the edges; the power menu with nothing playing, mid-piece, then a
+shutdown, and during an update), `PianoSettingsRepositoryTest` (the window with Full power
+off, an earlier firmware, the calibration).

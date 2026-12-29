@@ -592,6 +592,55 @@ class PianoSettingsRepositoryTest {
     }
 
     @Test
+    fun `switching it off brings held notes at full power with it, sent first, and saved (v1_53)`() = runTest {
+        val repo = connected()
+        repo.set("fullpower", false)
+        settle()
+        assertEquals("100", repo.ready().values["strikewin"])
+        assertTrue("before PWM begins", console.sent.indexOf("strikewin 100") in 0 until console.sent.indexOf("fullpower 0"))
+        repo.leave()
+        runCurrent()
+        assertEquals("save", console.sent.last())
+        // Switched off by someone, it stays off; Full power on touches nothing.
+        repo.set("strikewin", 0)
+        settle()
+        repo.set("fullpower", true)
+        settle()
+        assertEquals("0", repo.ready().values["strikewin"])
+    }
+
+    @Test
+    fun `a window someone set stays theirs, and a piano before 2_1_8 is sent none (v1_53)`() = runTest {
+        piano.handle("strikewin 60")
+        val repo = connected()
+        repo.set("fullpower", false)
+        settle()
+        assertEquals("60", repo.ready().values["strikewin"])
+        val before = EmulatedConsole().apply { hybrid = false }
+        val older = FakeConsole(before::handle)
+        chosenOff = false
+        val old = connected(older)
+        old.set("fullpower", false)
+        settle()
+        assertTrue("fullpower 0" in older.sent)
+        assertFalse(older.sent.any { it.startsWith("strikewin") })
+    }
+
+    @Test
+    fun `the calibration turning it off brings them too, once the settings are read again (v1_53)`() = runTest {
+        val repo = connected()
+        repo.converse("fullpower 0")
+        settle()
+        assertFalse("never between the calibration's own lines", console.sent.any { it.startsWith("strikewin") })
+        repo.converse("save")
+        console.clearSent()
+        repo.reread()
+        settle()
+        assertEquals("100", repo.ready().values["strikewin"])
+        assertTrue("and saved", console.sent.indexOf("save") > console.sent.indexOf("strikewin 100"))
+    }
+
+    @Test
     fun `a volume under 100 is not sent while Full power is on`() = runTest {
         val repo = connected()
         repo.set("volume", 55)

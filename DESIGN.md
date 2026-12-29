@@ -451,3 +451,12 @@ motion) and goes by itself; nothing in it moves, and it never names anyone not t
 
 The People page and Settings › Camera show only on the panel opened over Tailscale. Through the internet link they are
 simply not there (no greyed item, no explanation on the page); the tablet's Camera card says where the People page is.
+
+# v1.53 — the 24 V off before the tablet stops, held notes at full power
+
+No new control. When the tablet's battery is almost empty and not charging, what plays stops and the rail's amber line says
+"Nothing plays: the tablet's battery is almost empty, so the piano's power is off. Charge the tablet to play again."; a Play
+is refused with the same words on the safety card and the web panel. It goes by itself once the tablet charges. With
+nothing playing, the 24 V also goes off, without a word, while Android's power menu or notifications are over the app. The Full
+power warning gains one sentence, on the tablet and the panel: "Held notes go to full power just after the strike, on a piano
+with firmware 2.1.8 or later."

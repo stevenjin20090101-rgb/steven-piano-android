@@ -106,7 +106,10 @@ data class BatteryReading(
     val tempC: Double? = null,
     val voltageMv: Int? = null,
     val health: String? = null,
-)
+) {
+    /** v1.53: charging from a charger that is there: a tablet may go on saying "charging" (or "full") with nothing plugged in. */
+    val onCharger: Boolean get() = charging == true && plug != "none"
+}
 
 /**
  * Heat: Android's thermal [status] (0–6, [SystemReading.THERMAL_WORDS]; Android 10+), the [headroom] forecast 10 s ahead
@@ -320,7 +323,11 @@ class AndroidSystemProbe(
          * none. The firmware updater's [dev.stevenjin.stevenpiano.firmware.batteryState] reads it here too.
          */
         fun battery(context: Context): BatteryReading? {
-            val intent = guarded { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } ?: return null
+            return battery(guarded { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } ?: return null)
+        }
+
+        /** The battery as an `ACTION_BATTERY_CHANGED` [intent] says it (v1.53: the rail follows each one). */
+        fun battery(intent: Intent): BatteryReading {
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)

@@ -12,9 +12,15 @@ package dev.stevenjin.stevenpiano
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import dev.stevenjin.stevenpiano.AppGraph.Companion.DISCONNECT_FLUSH_MS
 import dev.stevenjin.stevenpiano.AppGraph.Companion.PIANO_FULL_POWER
 import dev.stevenjin.stevenpiano.AppGraph.Companion.RAIL_AWAIT_MS
@@ -23,6 +29,7 @@ import dev.stevenjin.stevenpiano.admin.KeepRunning
 import dev.stevenjin.stevenpiano.ble.BlePermissions
 import dev.stevenjin.stevenpiano.ble.LinkState
 import dev.stevenjin.stevenpiano.ble.PianoLink
+import dev.stevenjin.stevenpiano.diag.AndroidSystemProbe
 import dev.stevenjin.stevenpiano.diag.LinkLog
 import dev.stevenjin.stevenpiano.firmware.FirmwareState
 import dev.stevenjin.stevenpiano.instruments.InstrumentKind
@@ -321,6 +328,7 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
         followOnHours()   // v1.39 — M76
         followCooling()   // v1.40 — M78
         followPieceStarts()
+        followTablet()   // v1.53
         appScope.launch { graph.strikeLagMs.collect { lagNow = it } }   // M87: before anything plays
         RailHold(
             appScope,
@@ -392,6 +400,55 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
             pairing.collect { p -> powerUse.load(p?.address, p?.let { plugStore.energy(it.address) }) }
         }
         appScope.launch { rail.armedAt.drop(1).collect { if (it == null) powerUse.save() } }
+    }
+
+    // ---- v1.53: the 24 V off before the tablet stops ------------------------------------------------------------------------
+
+    /** One of the app's windows has the focus (MainActivity): no panel of Android's over it, nor another app or a dark screen. */
+    val appInFront = MutableStateFlow(false)
+
+    /** A panel of Android's came over the app, the power menu perhaps: the 24 V off if nothing plays ([RailKeeper.covered]). */
+    fun androidCovers() = rail.covered(appInFront)
+
+    /**
+     * Steven: "when the tablet is about to shut down, the power should shut down on the SwitchBot" (it has no timer: a tablet
+     * that goes leaves it on). Two moments, for the life of the process: the battery nearly empty ([TabletBattery]), while
+     * Bluetooth still works; and Android's shutdown or restart itself, where the CUT races Android's own Bluetooth going
+     * down (its service hears the same broadcast): what came of it is kept for the next start's log. The power menu, just
+     * before, is seen by the activity ([androidCovers]).
+     */
+    private fun followTablet() {
+        val kept = app.getSharedPreferences(LAST_STOP, Context.MODE_PRIVATE)
+        kept.getString(LAST_STOP, null)?.let { LinkLog.warn("The tablet's last shutdown: $it") }
+        kept.edit { remove(LAST_STOP) }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_BATTERY_CHANGED -> AndroidSystemProbe.battery(intent).let { rail.tabletBattery(it.percent, it.onCharger) }
+                    Intent.ACTION_SHUTDOWN -> {
+                        val began = SystemClock.elapsedRealtime()
+                        val pending = goAsync()   // Android waits for this receiver, 10 s at most
+                        appScope.launch(Dispatchers.Main.immediate) {
+                            try {
+                                if (!rail.available.value) return@launch
+                                val off = withTimeoutOrNull(STOP_WITHIN_MS) { rail.tabletStopping() } == true
+                                val said = "the 24 V " + (if (off) "went off" else "may have stayed on: the plug didn't answer") + ", ${SystemClock.elapsedRealtime() - began} ms after Android said so"
+                                LinkLog.warn("The tablet is shutting down: $said")
+                                kept.edit(commit = true) { putString(LAST_STOP, said) }
+                            } finally {
+                                pending?.finish()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SHUTDOWN)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            priority = IntentFilter.SYSTEM_HIGH_PRIORITY - 1
+        }
+        ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     // ---- v1.39 — M76: the On hours, the idle link, the power on Now playing ------------------------------------------------
@@ -644,6 +701,10 @@ internal class PowerWiring(private val graph: AppGraph, private val app: Applica
         /** v1.40 — M78: the cool-down's minutes left are looked at again this often. */
         const val COOL_TICK_MS = 15_000L
         const val UPDATE_WAKE_MS = 5 * 60_000L
+
+        /** v1.53: the shutdown's CUT is given this long (Android waits 10 s for its receivers); how the last one went is kept here. */
+        const val STOP_WITHIN_MS = 8_000L
+        const val LAST_STOP = "last_shutdown"
         const val GUEST_RECONNECT_MS = 15_000L
         const val GUEST_START_MS = 5_000L
         const val CONTROL_CHANGE = 0xB0

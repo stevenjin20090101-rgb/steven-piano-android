@@ -44,6 +44,9 @@ object Hybrid {
     const val STRIKE_WIN_LEAST = 40
     const val STRIKE_WIN_MOST = 300
 
+    /** v1.53: the strike window that comes with Full power off ([windowDue]): the calibration's own strike, ms. */
+    const val STRIKE_WIN_USUAL = 100
+
     /** The piano has it all: its dump says `!hybridproto=1`. */
     fun supported(facts: Map<String, String>?): Boolean = facts?.get(PROTO)?.trim() == "1"
 
@@ -64,6 +67,12 @@ object Hybrid {
     fun strays(facts: Map<String, String>?): Long = count(facts, STRAYS_FIXED) ?: 0L
 
     fun boards(facts: Map<String, String>?): Long = count(facts, BOARDS_FIXED) ?: 0L
+
+    /**
+     * v1.53 (Steven: with PWM, "holding down would just be full power"): whether Full power going off should bring the strike
+     * window on with it: a piano that has it, and it is off. Someone can still switch it off afterwards.
+     */
+    fun windowDue(values: Map<String, String>, facts: Map<String, String>): Boolean = supported(facts) && values[STRIKE_WIN]?.trim() == "0"
 
     /** Whether the strike window is on for [values]: Lighter hold (`holdpwm`) does nothing meanwhile. */
     fun windowOn(values: Map<String, String>?): Boolean = (values?.get(STRIKE_WIN)?.trim()?.toIntOrNull() ?: 0) > 0

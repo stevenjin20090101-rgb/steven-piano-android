@@ -551,6 +551,7 @@ class PianoSettingsRepository(
             val text = line.trim()
             if (sent == LoudnessSteps.FULL_POWER_OFF && LoudnessSteps.read(sent, text) == LoudnessSteps.Reply.Done) {
                 chooseFullPower(false)
+                holdFullAfterDump = true
                 log("Full power off by the loudness steps' calibration: recorded as chosen off")
             }
             waiting.complete(text)
@@ -617,7 +618,10 @@ class PianoSettingsRepository(
                 log("Not sent: $name $value")
                 return
             }
-            if (name == FULL_POWER && !temporary) chooseFullPower(value.trim() != "0")
+            if (name == FULL_POWER && !temporary) {
+                chooseFullPower(value.trim() != "0")
+                if (value.trim() == "0") holdAtFull()
+            }
             if (name == VOLUME && keepsFullPower() && (value.toFloatOrNull() ?: FULL_VOLUME) < FULL_VOLUME) {
                 log("Not sent: $name $value (Full power stays on until it is switched off)")
                 publish()
@@ -640,6 +644,19 @@ class PianoSettingsRepository(
                 debounce.remove(name)
                 write(name)
             }
+        }
+
+        /** v1.53: the calibration turned Full power off: [holdAtFull] once the dump it asks for is in, its lines all answered. */
+        private var holdFullAfterDump = false
+
+        /**
+         * v1.53 (Steven): Full power going off brings the strike window on, before it, so PWM only throws the hammer and a key
+         * held down is at full power, not switching. Only on a piano that has the window, and only when it is off.
+         */
+        private fun holdAtFull() {
+            if (!Hybrid.windowDue(values, facts)) return
+            log("Full power off: held notes go to full power ${Hybrid.STRIKE_WIN_USUAL} ms after the strike")
+            set(Hybrid.STRIKE_WIN, Hybrid.STRIKE_WIN_USUAL.toString())
         }
 
         fun preset(command: String) {
@@ -882,6 +899,13 @@ class PianoSettingsRepository(
             dump = null
             read.complete(answered)
             if (ready) publish()
+            if (ready && answered && holdFullAfterDump) {
+                holdFullAfterDump = false
+                if (values[FULL_POWER]?.trim() == "0" && Hybrid.windowDue(values, facts)) {
+                    holdAtFull()
+                    save()   // as the calibration saved the rest
+                }
+            }
         }
 
         private fun onError(message: String) {

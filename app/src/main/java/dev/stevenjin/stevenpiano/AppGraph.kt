@@ -213,6 +213,14 @@ class AppGraph(private val app: Application) {
 
     fun powerWatch(): Boolean? = powerWiring.powerWatch()
     fun startPowerWatchIfPaired() = powerWiring.startPowerWatchIfPaired()
+
+    /** v1.53: one of the app's windows took the focus, or none has it ([PowerWiring.appInFront]). */
+    fun inFront(on: Boolean) {
+        powerWiring.appInFront.value = on
+    }
+
+    /** v1.53: a panel of Android's is over the app ([PowerWiring.androidCovers]). */
+    fun androidCovers() = powerWiring.androidCovers()
     suspend fun askBatteryOnce(activity: Activity) = powerWiring.askBatteryOnce(activity)
     val plugStore: PlugStore get() = powerWiring.plugStore
     val plugSettings: StateFlow<PlugSettings?> get() = powerWiring.plugSettings

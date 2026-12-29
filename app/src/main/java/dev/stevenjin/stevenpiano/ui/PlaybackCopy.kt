@@ -38,7 +38,7 @@ object PlaybackCopy {
     /** Asked before Full power goes off (v1.22): PWM drive can break the I²C link to the power boards and leave a key on. */
     const val FULL_POWER_OFF_TITLE = "Turn Full power off?"
     const val FULL_POWER_OFF_WARNING =
-        "Without Full power the piano drives its keys with PWM, which can break the link to its power boards and leave a key on. It stays off until someone switches it on again."
+        "Without Full power the piano drives its keys with PWM, which can break the link to its power boards and leave a key on. Held notes go to full power just after the strike, on a piano with firmware 2.1.8 or later. It stays off until someone switches it on again."
     const val FULL_POWER_OFF_ACTION = "Turn off"
 
     /** The line under Velocity: what the connected piano's Full power means for dynamics, as it reports it. */

@@ -68,6 +68,36 @@ enum class PlugUnsafe {
 
     /** No advert for [RailKeeper.PLUG_SILENT_MS]: the tablet can neither read the draw nor be sure a CUT would reach it. */
     SILENT,
+
+    /** v1.53: the tablet's battery is nearly empty and not charging ([TabletBattery]): soon nothing would watch the 24 V. */
+    TABLET_LOW,
+
+    /** v1.53: Android is shutting down or restarting: nothing will watch the 24 V until the app runs again. */
+    TABLET_STOPPING,
+
+    /** v1.53: Android's power menu (or another panel of its own) is over the app: a shutdown may follow ([RailKeeper.covered]). */
+    TABLET_COVERED,
+}
+
+/**
+ * v1.53 (Steven: "when the tablet is about to shut down, the power should shut down on the SwitchBot"): when the battery is
+ * so low that the 24 V goes off before the tablet does. The SwitchBot has no timer, so a tablet that dies leaves it on; and
+ * at the shutdown itself Android takes Bluetooth down at the same moment, so this early CUT is the one that can be relied on.
+ * [LOW_PCT] or less and not charging; [EMPTY_PCT] or less even while charging (a charger too weak to keep up). Over by
+ * [BACK_PCT], or [CHARGED_PCT] while charging, so a reading that wavers doesn't switch the piano on and off.
+ */
+object TabletBattery {
+    const val LOW_PCT = 10
+    const val BACK_PCT = 15
+    const val EMPTY_PCT = 3
+    const val CHARGED_PCT = 5
+
+    /** Whether it is so low now, [before] being whether it was at the last reading; an unread [percent] changes nothing. */
+    fun low(percent: Int?, charging: Boolean, before: Boolean): Boolean = when {
+        percent == null -> before
+        charging -> percent <= EMPTY_PCT || (before && percent < CHARGED_PCT)
+        else -> percent <= LOW_PCT || (before && percent < BACK_PCT)
+    }
 }
 
 /**
@@ -292,6 +322,9 @@ sealed interface RailMessage {
  *   clock). Until it ends nothing may switch the plug on: every want is refused ([put]), no ARM goes, and an "on" advert is
  *   CUT. A non-fault CUT (the On hours ending, the grace, Turn the piano off, the piano not starting) never begins one.
  *   [skipCooling] (Piano › Power plug, confirmed) ends it early; the safety check the fault made due still runs.
+ * - **v1.53, the tablet about to stop** ([covered], [tabletStopping], [tabletBattery]). Android's power menu over the app with nothing
+ *   playing, Android shutting down or restarting, or the battery nearly empty: every want ends, what plays stops and the 24 V is CUT at once ([leave]), and nothing switches it on
+ *   until the app starts again, the tablet has stayed on, or the battery is back ([leaving], one of [plugUnsafe]'s reasons). No fault: no cool-down.
  * - **Without the plug** ([available] false: none paired, or its switch off) nothing here calls the plug or the piano, and
  *   [notesHeld] stays false: the app behaves exactly as before.
  *
@@ -493,6 +526,21 @@ class RailKeeper(
     /** v1.46 — M81: the On hours' want as last told ([wanted] with [HOURS]): within them, whatever ended its want since. */
     private var hoursTold = false
 
+    /** v1.53: why the tablet can't keep the 24 V now (one of [PlugUnsafe]'s three about the tablet); null when it can. */
+    private var leaving: PlugUnsafe? = null
+
+    /** v1.53: the On hours' want is due back once the tablet can keep it (it held, or began, meanwhile); a fault's end of it stays. */
+    private var hoursAfter = false
+
+    /** v1.53: Turn the piano on's end (its 30 minutes), kept while Android covers the app ([covered]). */
+    private var manualAfter: Long? = null
+
+    /** v1.53: waits for the app to be in front again ([covered]). */
+    private var staying: Job? = null
+
+    /** v1.53: the battery as last told, for a firmware update that put its CUT off. */
+    private var battery: Pair<Int?, Boolean>? = null
+
     private val _coolUntil = MutableStateFlow<Long?>(null)
 
     /**
@@ -530,7 +578,10 @@ class RailKeeper(
     // ---- The inputs (main thread) ------------------------------------------------------------------------------
 
     override fun wanted(reason: String, on: Boolean) {
-        if (reason == HOURS) hoursTold = on
+        if (reason == HOURS) {
+            hoursTold = on
+            hoursAfter = on && leaving != null && !coolingNow()   // v1.53: they begin once the battery is back
+        }
         if (on) put(reason) else remove(reason)
         if (on && reason == PLAY) renewHours()   // v1.46 — M81: the rail may be up already (the check's, or the last piece's)
         playedNow()
@@ -609,6 +660,119 @@ class RailKeeper(
         updating = on
         val running = wants[UPDATE]?.let { it.seq > consumedThrough } == true
         if (on && !running) put(UPDATE, unchecked = now() + UPDATE_CAP_MS) else if (!on && UPDATE in wants) remove(UPDATE)
+        if (!on) battery?.let { (percent, charging) -> tabletBattery(percent, charging) }   // v1.53: a CUT the update put off
+    }
+
+    // ---- v1.53: the tablet about to stop --------------------------------------------------------------------------------
+
+    /**
+     * Android is shutting down or restarting (Steven: "the power should shut down on the SwitchBot"): what plays stops and
+     * the 24 V is CUT now, [LEAVE_CUTS] tries at most. True when the plug took it, or with no plug. Android's Bluetooth goes
+     * down at the same moment (0.3 s on the emulator), so it seldom gets there: [covered] and [tabletBattery] are the ones that
+     * do, and the app's next start CUTs too ([appStarted]).
+     */
+    suspend fun tabletStopping(): Boolean {
+        leave(PlugUnsafe.TABLET_STOPPING)
+        return cutForTablet()
+    }
+
+    /**
+     * The tablet's battery, each time Android says it ([percent], null unread; [charging], or full). Nearly empty
+     * ([TabletBattery]): the 24 V is CUT and nothing switches it on until the battery is back; then the On hours hold it
+     * again if they should. Not during a firmware update, which must not lose its power: looked at again when it ends.
+     */
+    fun tabletBattery(percent: Int?, charging: Boolean) {
+        battery = percent to charging
+        if (leaving == PlugUnsafe.TABLET_STOPPING) return
+        val before = leaving == PlugUnsafe.TABLET_LOW
+        val low = TabletBattery.low(percent, charging, before)
+        if (low == before) return
+        if (low) {
+            if (updating) return
+            log("Rail: the tablet's battery is at $percent%" + (if (charging) ", though charging" else " and not charging") + "; the 24 V off until it is charged")
+            leaveNow(PlugUnsafe.TABLET_LOW)
+            return
+        }
+        log("Rail: the tablet's battery is at $percent%" + (if (charging) " and charging" else "") + "; the 24 V may come on again")
+        back()
+    }
+
+    /**
+     * Android put a panel of its own over the app: its power menu, the notifications, a dialog. Apps aren't told which, and a
+     * shutdown from the power menu takes Bluetooth down as it is announced, so the 24 V is CUT now, while the plug can still
+     * be reached. Only while nothing uses the piano (the On hours or Turn the piano on alone hold the 24 V): looking at the
+     * notifications never stops a piece. It mostly comes to nothing: once the app has been in [front] for [FRONT_MS] on end,
+     * or after [COVERED_MOST_MS] whatever is in front, what held the 24 V holds it again.
+     */
+    fun covered(front: StateFlow<Boolean>) {
+        val t = now()
+        if (updating || !available.value || leaving != null || wants.any { (reason, want) -> reason != HOURS && reason != MANUAL && live(want, t) }) return
+        if (_phase.value == RailPhase.Off && !wantedNow(t)) return   // off already
+        val until = _manualUntil.value
+        log("Rail: a panel of Android's is over the app and nothing plays; the 24 V off in case the tablet shuts down")
+        leaveNow(PlugUnsafe.TABLET_COVERED)
+        manualAfter = until
+        staying?.cancel()
+        staying = scope.launch {
+            withTimeoutOrNull(COVERED_MOST_MS) {
+                do front.first { it } while (withTimeoutOrNull(FRONT_MS) { front.first { !it } } != null)
+            }
+            if (leaving == PlugUnsafe.TABLET_COVERED) {
+                log("Rail: the tablet stayed on; the 24 V may come on again")
+                back()
+            }
+        }
+    }
+
+    /** [leave], and the CUT at once; a guest's play ends too, and the piano comes back from them. */
+    private fun leaveNow(why: PlugUnsafe) {
+        leave(why)
+        scope.launch { cutForTablet() }
+        if (_guestUntil.value != null) scope.launch { endGuest() }
+    }
+
+    /** The tablet can keep the 24 V again: its words go, and the On hours hold it if they should. */
+    private fun back() {
+        if (leaving?.let { _message.value == RailMessage.PlugRefused(it) } == true) _message.value = null
+        leaving = null
+        if (hoursAfter && hoursTold) put(HOURS)
+        hoursAfter = false
+        manualAfter?.takeIf { it > now() }?.let { if (put(MANUAL, until = it)) _manualUntil.value = it }
+        manualAfter = null
+        changed()
+    }
+
+    /** The tablet can't keep the 24 V from now ([why]): every want ends, none is taken, and what plays on the piano stops. */
+    private fun leave(why: PlugUnsafe) {
+        val inUse = _phase.value != RailPhase.Off || wantedNow()   // else what plays, if anything, isn't the piano's
+        val said = leaving?.let { _message.value == RailMessage.PlugRefused(it) } == true   // one reason after another: the new one's words
+        if (leaving == null) hoursAfter = hoursTold && !coolingNow() && wants[HOURS]?.let { live(it, now()) } == true
+        leaving = why
+        manualAfter = null
+        consumedThrough = nextSeq - 1
+        _manualUntil.value = null
+        if (why != PlugUnsafe.TABLET_COVERED) {   // else nothing plays (a paused piece keeps its place), and nothing needs saying
+            if (inUse) stopPlaying()
+            if (inUse || said) _message.value = RailMessage.PlugRefused(why)
+        }
+        changed()
+    }
+
+    /**
+     * The CUT for it, straight to the plug rather than in the routine's turn (it may be waiting on the piano for seconds). The
+     * routine then finds nothing wanted and does its usual stop, a second CUT included. True when the plug took it, or
+     * without the plug.
+     */
+    private suspend fun cutForTablet(): Boolean {
+        if (!available.value) return true
+        repeat(LEAVE_CUTS) { i ->
+            if (i > 0) delay(LEAVE_AGAIN_MS)
+            if (cutRail()) {
+                log("Rail: the 24 V off before the tablet stops")
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -619,7 +783,7 @@ class RailKeeper(
     fun startGuest(minutes: Int) {
         if (!available.value || coolingNow()) return   // v1.40 — M78: nothing switches the plug on while cooling down
         val until = now() + minutes.coerceIn(1, GUEST_MAX_MIN) * MINUTE_MS
-        put(GUEST, until = until, unchecked = until)
+        if (!put(GUEST, until = until, unchecked = until)) return   // v1.53: refused (the plug, or the tablet): the piano isn't let go
         _guestUntil.value = until
         watchGuest(until)
         guest.letGo()
@@ -788,6 +952,7 @@ class RailKeeper(
      */
     fun plugUnsafe(): PlugUnsafe? {
         if (!available.value) return null
+        leaving?.let { return it }   // v1.53
         if (_welded.value) return PlugUnsafe.STUCK
         val t = now()
         val advertSilent = plug.silentFor(t) ?: return null
@@ -1253,7 +1418,8 @@ class RailKeeper(
         setPhase(RailPhase.Stopping)
         stopSequence()
         val stopped = now()
-        val checking = powerWatch?.takeIf { power?.struckSince(watchSince) == true }
+        // v1.53: not with the tablet about to stop: the 24 V is going off under it, and a board gone quiet then is no fault.
+        val checking = powerWatch?.takeIf { leaving == null && power?.struckSince(watchSince) == true }
         var passed = false
         var back = if (checking == null) {
             waitFor(stopped + STOP_TO_CUT_MS) { wantedNow() }
@@ -1720,6 +1886,10 @@ class RailKeeper(
             log("ARM refused: cooling down after a fault")   // v1.40 — M78: never reached through a want
             return false
         }
+        if (leaving != null) {
+            log("ARM refused: the tablet can't keep the 24 V now")   // v1.53: likewise
+            return false
+        }
         weldJob?.cancel()   // the rail is wanted again: what the plug says now isn't about the last CUT
         val ok = plug.arm(TOGGLE_AFTER_S).also { if (it) answeredAt = now() }
         if (ok) _armedAt.value = now() else log("ARM: the plug didn't answer")
@@ -1808,7 +1978,17 @@ class RailKeeper(
         }
         plugUnsafe()?.let { why ->
             // v1.47 (Steven): the plug is the only fail-safe, so nothing switches it on while it can't be trusted.
-            if (unsafeRefused.add(reason)) log("Rail: $reason refused: the power plug " + if (why == PlugUnsafe.STUCK) "may be stuck on" else "isn't answering")
+            if (unsafeRefused.add(reason)) {
+                log(
+                    "Rail: $reason refused: " + when (why) {
+                        PlugUnsafe.STUCK -> "the power plug may be stuck on"
+                        PlugUnsafe.SILENT -> "the power plug isn't answering"
+                        PlugUnsafe.TABLET_LOW -> "the tablet's battery is nearly empty"
+                        PlugUnsafe.TABLET_STOPPING -> "the tablet is shutting down"
+                        PlugUnsafe.TABLET_COVERED -> "Android's power menu, or a panel of its own, is over the app"
+                    },
+                )
+            }
             _message.value = RailMessage.PlugRefused(why)
             return false
         }
@@ -1836,10 +2016,11 @@ class RailKeeper(
     private fun live(want: Want, t: Long): Boolean = want.seq > consumedThrough && t < want.until
 
     /** Something wants the rail now, and the plug switches it. */
-    private fun wantedNow(t: Long = now()): Boolean = available.value && coolRead && !coolingNow() && wants.values.any { live(it, t) }
+    private fun wantedNow(t: Long = now()): Boolean =
+        available.value && coolRead && !coolingNow() && leaving == null && wants.values.any { live(it, t) }
 
     /** A want that may ARM without the CHECK (the update, guest play) holds now. */
-    private fun uncheckedNow(t: Long = now()): Boolean = available.value && wants.values.any { live(it, t) && t < it.uncheckedUntil }
+    private fun uncheckedNow(t: Long = now()): Boolean = available.value && leaving == null && wants.values.any { live(it, t) && t < it.uncheckedUntil }
 
     /** The next moment a want ends or loses its exception, after [t]; [Long.MAX_VALUE] for none. */
     private fun nextChange(t: Long): Long {
@@ -1981,6 +2162,14 @@ class RailKeeper(
          */
         const val PLUG_SILENT_MS = 150_000L
         const val SILENT_CUT_MS = 20_000L
+
+        /** v1.53: the CUT before the tablet stops is tried this many times, this far apart. */
+        const val LEAVE_CUTS = 3
+        const val LEAVE_AGAIN_MS = 250L
+
+        /** v1.53: Android's panel gone: the 24 V may come back after the app is in front this long on end, or this long at most. */
+        const val FRONT_MS = 2_000L
+        const val COVERED_MOST_MS = 2 * 60_000L
 
         /** The plug watch (v1.29 — M66): one look a minute while nothing wants the rail, its settings every 10 minutes. */
         const val WATCH_EVERY_MS = 60_000L

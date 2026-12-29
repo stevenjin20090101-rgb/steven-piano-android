@@ -10,7 +10,9 @@
 package dev.stevenjin.stevenpiano.power
 
 import dev.stevenjin.stevenpiano.ble.FakePianoLink
+import dev.stevenjin.stevenpiano.diag.BatteryReading
 import dev.stevenjin.stevenpiano.midi.MidiBatch
+import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +28,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.roundToInt
 
 /**
  * The 24 V rail's routine (v1.26 — M60; SMART_PLUG.md › The app's routine), piano safety: on a fake clock, with a fake
@@ -1668,6 +1669,277 @@ class RailKeeperTest {
         assertEquals(RailPhase.Off, keeper.phase.value)
         assertEquals(1, watch.due)
         assertNotNull("a fault: the cool-down", store.until)
+    }
+
+    // ---- v1.53: the tablet about to stop ---------------------------------------------------------------------------
+
+    @Test
+    fun `Android shutting down mid-piece - stopped and CUT within a tenth of a second, and nothing switches it on again (v1_53)`() = runTest {
+        val bench = Bench(this)
+        val store = MemoryCool()
+        val watch = bench.Watch()
+        val keeper = bench.keeper(watch, cool = store)
+        upFor(bench, keeper)
+        advanceTimeBy(4_000)
+        val at = currentTime
+        var off: Boolean? = null
+        backgroundScope.launch { off = keeper.tabletStopping() }
+        advanceTimeBy(100)
+        assertEquals("the plug took it", true, off)
+        assertEquals("STOP PLAYING", bench.kinds(from = at).first())
+        assertTrue("CUT before Android goes on", bench.log.any { it.kind == "CUT" && it.at - at <= 100 })
+        assertFalse(bench.output)
+        assertEquals(RailMessage.PlugRefused(PlugUnsafe.TABLET_STOPPING), keeper.message.value)
+
+        keeper.wanted(RailKeeper.PLAY, false)
+        keeper.wanted(RailKeeper.PLAY, true)
+        keeper.manual(true)
+        keeper.startGuest(60)
+        keeper.tabletBattery(80, charging = true)   // the battery has no say in a shutdown
+        advanceTimeBy(5 * 60_000L)
+        assertTrue("nothing ARMs", bench.arms(from = at).isEmpty())
+        assertTrue("the piano isn't let go for a guest", bench.guestCalls.isEmpty())
+        assertEquals(RailPhase.Off, keeper.phase.value)
+        assertEquals("no fault: no safety check", 0, watch.due)
+        assertNull("nor a cool-down", store.until)
+    }
+
+    @Test
+    fun `Android shutting down while the piano is waking or unanswering - CUT at once all the same, and tried again when the plug doesn't take it (v1_53)`() = runTest {
+        val waking = Bench(this).apply { connected = false }   // its link never comes: the wake waits up to 30 s
+        val keeper = waking.keeper()
+        keeper.wanted(RailKeeper.PLAY, true)
+        advanceTimeBy(2_000)
+        assertEquals(RailPhase.Waking, keeper.phase.value)
+        assertTrue(waking.output)
+        waking.cutWorks = false
+        val at = currentTime
+        var off: Boolean? = null
+        backgroundScope.launch { off = keeper.tabletStopping() }
+        advanceTimeBy(200)
+        waking.cutWorks = true
+        advanceTimeBy(600)
+        assertEquals("the second try took", true, off)
+        assertTrue(waking.log.any { it.kind == "CUT FAILED" && it.at >= at })
+        assertFalse(waking.output)
+        advanceTimeBy(60_000)
+        assertFalse(waking.output)
+        assertTrue(waking.arms(from = at).isEmpty())
+    }
+
+    @Test
+    fun `the battery nearly empty and not charging - the piece stops, CUT, everything refused, and charging brings the On hours back (v1_53)`() = runTest {
+        val bench = Bench(this)
+        val store = MemoryCool()
+        val watch = bench.Watch()
+        val keeper = bench.keeper(watch, cool = store)
+        keeper.wanted(RailKeeper.HOURS, true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        keeper.wanted(RailKeeper.PLAY, true)
+        advanceTimeBy(5_000)
+        keeper.tabletBattery(11, charging = false)
+        advanceTimeBy(5_000)
+        assertEquals("11%: not yet", RailPhase.Up, keeper.phase.value)
+
+        val at = currentTime
+        keeper.tabletBattery(10, charging = false)
+        assertEquals("refused from that moment", PlugUnsafe.TABLET_LOW, keeper.plugUnsafe())
+        advanceTimeBy(100)
+        assertTrue(bench.log.any { it.kind == "CUT" && it.at - at <= 100 })
+        assertTrue(bench.log.any { it.kind == "STOP PLAYING" && it.at >= at })
+        advanceTimeBy(10_000)
+        assertEquals(RailPhase.Off, keeper.phase.value)
+        assertEquals(RailMessage.PlugRefused(PlugUnsafe.TABLET_LOW), keeper.message.value)
+        assertEquals("no fault: no safety check", 0, watch.due)
+        assertNull("nor a cool-down", store.until)
+
+        keeper.wanted(RailKeeper.PLAY, false)
+        keeper.wanted(RailKeeper.PLAY, true)   // a Play is refused, and isn't kept for later
+        keeper.wanted(RailKeeper.PLAY, false)
+        keeper.tabletBattery(12, charging = false)   // a reading that wavers
+        advanceTimeBy(10 * 60_000L)
+        assertTrue("nothing ARMs meanwhile", bench.arms(from = at).isEmpty())
+
+        val charging = currentTime
+        keeper.tabletBattery(10, charging = true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        assertNull(keeper.plugUnsafe())
+        assertEquals("the On hours hold the 24 V again", RailPhase.Up, keeper.phase.value)
+        assertTrue(bench.arms(from = charging).isNotEmpty())
+        assertNull("the words go", keeper.message.value)
+        bench.assertEveryArmChecked()
+    }
+
+    @Test
+    fun `the battery low - On hours that begin meanwhile wait for it, ones that end or a fault ended stay off (v1_53)`() = runTest {
+        val begins = Bench(this)
+        val one = begins.keeper()
+        one.tabletBattery(6, charging = false)
+        one.wanted(RailKeeper.HOURS, true)
+        advanceTimeBy(60_000)
+        assertTrue("7:00 with a flat tablet: off", begins.arms().isEmpty())
+        one.tabletBattery(6, charging = true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        assertEquals(RailPhase.Up, one.phase.value)
+        one.tabletBattery(6, charging = false)
+        one.wanted(RailKeeper.HOURS, false)
+        advanceTimeBy(20_000)
+        val at = currentTime
+        one.tabletBattery(6, charging = true)
+        advanceTimeBy(60_000)
+        assertTrue("22:00 passed meanwhile: off", begins.arms(from = at).isEmpty())
+
+        val faulty = Bench(this)
+        val watch = faulty.Watch().apply { struck = false }
+        val two = faulty.keeper(watch, cool = MemoryCool())
+        two.wanted(RailKeeper.HOURS, true)
+        advanceTimeBy(10_000)
+        faulty.extraWatts = 144.0
+        advanceTimeBy(3_000)
+        faulty.extraWatts = 0.0
+        assertNotNull("a board left on: the cool-down", two.coolLeft())
+        two.tabletBattery(6, charging = false)
+        advanceTimeBy(RailKeeper.COOL_MS + 60_000)
+        val charged = currentTime
+        two.tabletBattery(6, charging = true)
+        advanceTimeBy(60_000)
+        assertTrue("a charger never undoes a fault: the next piece does, after its check", faulty.arms(from = charged).isEmpty())
+    }
+
+    @Test
+    fun `the battery low during a firmware update - its power stays until the outcome, then CUT, and with the rail off nothing is stopped (v1_53)`() = runTest {
+        val bench = Bench(this)
+        val keeper = bench.keeper()
+        keeper.updateRunning(true)
+        advanceTimeBy(5_000)
+        assertTrue(bench.output)
+        keeper.tabletBattery(9, charging = false)
+        advanceTimeBy(20_000)
+        assertTrue("the update keeps its power", bench.output)
+        keeper.updateRunning(false)
+        advanceTimeBy(5_000)
+        assertFalse(bench.output)
+        assertEquals(PlugUnsafe.TABLET_LOW, keeper.plugUnsafe())
+
+        val idle = Bench(this)
+        val other = idle.keeper()
+        other.tabletBattery(9, charging = false)
+        advanceTimeBy(5_000)
+        assertFalse("another instrument may be playing", idle.log.any { it.kind == "STOP PLAYING" })
+        assertTrue("CUT all the same", idle.log.any { it.kind == "CUT" })
+        assertNull("no words until something wants the piano", other.message.value)
+    }
+
+    @Test
+    fun `Android's power menu over the app with nothing playing - CUT at once, off while it is open, and back when it closes (v1_53)`() = runTest {
+        val bench = Bench(this)
+        val store = MemoryCool()
+        val watch = bench.Watch()
+        val keeper = bench.keeper(watch, cool = store)
+        val front = MutableStateFlow(false)
+        keeper.wanted(RailKeeper.HOURS, true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        val at = currentTime
+        keeper.covered(front)
+        assertEquals("refused from that moment", PlugUnsafe.TABLET_COVERED, keeper.plugUnsafe())
+        advanceTimeBy(100)
+        assertTrue(bench.log.any { it.kind == "CUT" && it.at - at <= 100 })
+        keeper.tabletBattery(80, charging = true)   // a battery that is well doesn't undo it
+        advanceTimeBy(60_000)
+        assertTrue("off while the menu is open", bench.arms(from = at).isEmpty())
+        assertFalse("a paused piece keeps its place", bench.log.any { it.kind == "STOP PLAYING" && it.at >= at })
+        assertNull("nothing to say", keeper.message.value)
+        front.value = true
+        advanceTimeBy(RailKeeper.FRONT_MS - 100)
+        assertTrue(bench.arms(from = at).isEmpty())
+        advanceTimeBy(100 + RAIL_UP_SETTLE_MS)
+        assertNull(keeper.plugUnsafe())
+        assertEquals("the On hours hold the 24 V again", RailPhase.Up, keeper.phase.value)
+        assertEquals("no fault: no safety check", 0, watch.due)
+        assertNull("nor a cool-down", store.until)
+
+        keeper.wanted(RailKeeper.PLAY, true)
+        advanceTimeBy(5_000)
+        val playing = currentTime
+        front.value = false
+        keeper.covered(front)
+        advanceTimeBy(30_000)
+        assertEquals("a piece plays on under the notifications", RailPhase.Up, keeper.phase.value)
+        assertFalse(bench.log.any { (it.kind == "STOP PLAYING" || it.kind == "CUT") && it.at >= playing })
+        bench.assertEveryArmChecked()
+    }
+
+    @Test
+    fun `the power menu then a shutdown or a flat battery keeps the 24 V off, Turn the piano on comes back with its end, and an update isn't cut (v1_53)`() = runTest {
+        val front = MutableStateFlow(true)
+        val stops = Bench(this)
+        val one = stops.keeper()
+        one.wanted(RailKeeper.HOURS, true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        val at = currentTime
+        one.covered(front)
+        advanceTimeBy(1_000)
+        assertFalse("off before Android says anything", stops.output)
+        one.tabletStopping()
+        one.covered(front)
+        advanceTimeBy(10 * 60_000L)
+        assertTrue("shut down: never back", stops.arms(from = at).isEmpty())
+        assertEquals(PlugUnsafe.TABLET_STOPPING, one.plugUnsafe())
+
+        val flat = Bench(this)
+        val two = flat.keeper()
+        two.wanted(RailKeeper.HOURS, true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        val menu = currentTime
+        two.covered(front)
+        advanceTimeBy(1_000)
+        two.tabletBattery(9, charging = false)
+        advanceTimeBy(10 * 60_000L)
+        assertTrue(flat.arms(from = menu).isEmpty())
+        assertEquals(PlugUnsafe.TABLET_LOW, two.plugUnsafe())
+        two.tabletBattery(9, charging = true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        assertEquals("the On hours weren't forgotten", RailPhase.Up, two.phase.value)
+
+        val away = Bench(this)
+        val three = away.keeper()
+        three.manual(true)
+        advanceTimeBy(RAIL_UP_SETTLE_MS)
+        val until = three.manualUntil.value
+        assertNotNull(until)
+        val behind = currentTime
+        three.covered(MutableStateFlow(false))
+        advanceTimeBy(RailKeeper.COVERED_MOST_MS - 1_000)
+        assertTrue(away.arms(from = behind).isEmpty())
+        advanceTimeBy(1_000 + RAIL_UP_SETTLE_MS)
+        assertEquals("two minutes at most", RailPhase.Up, three.phase.value)
+        assertEquals("its 30 minutes as they were", until, three.manualUntil.value)
+
+        val updating = Bench(this)
+        val four = updating.keeper()
+        four.updateRunning(true)
+        advanceTimeBy(5_000)
+        four.covered(front)
+        advanceTimeBy(5_000)
+        assertTrue("the update keeps its power", updating.output)
+        assertNull(four.plugUnsafe())
+    }
+
+    @Test
+    fun `the battery's edges - 10 percent not charging, 3 percent charging, over at 15 and 5 (v1_53)`() {
+        assertFalse(TabletBattery.low(11, charging = false, before = false))
+        assertTrue(TabletBattery.low(10, charging = false, before = false))
+        assertTrue(TabletBattery.low(14, charging = false, before = true))
+        assertFalse(TabletBattery.low(15, charging = false, before = true))
+        assertFalse(TabletBattery.low(4, charging = true, before = false))
+        assertTrue("a charger too weak to keep up", TabletBattery.low(3, charging = true, before = false))
+        assertTrue(TabletBattery.low(4, charging = true, before = true))
+        assertFalse(TabletBattery.low(5, charging = true, before = true))
+        assertTrue("unread: as it was", TabletBattery.low(null, charging = false, before = true))
+        assertFalse(TabletBattery.low(null, charging = false, before = false))
+        assertTrue(BatteryReading(charging = true, plug = "usb").onCharger)
+        assertFalse("still says charging, with nothing plugged in", BatteryReading(charging = true, plug = "none").onCharger)
+        assertFalse(BatteryReading(charging = null, plug = "ac").onCharger)
     }
 
     private fun batch(vararg bytes: Int): MidiBatch = MidiBatch().apply { for (i in bytes.indices step 3) add(bytes[i], bytes[i + 1], bytes[i + 2]) }

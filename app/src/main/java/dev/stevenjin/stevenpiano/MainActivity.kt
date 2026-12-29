@@ -14,9 +14,11 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.BadParcelableException
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.Choreographer
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -52,9 +54,10 @@ import dev.stevenjin.stevenpiano.ui.components.RailBanner
 import dev.stevenjin.stevenpiano.ui.components.rememberHazeState
 import dev.stevenjin.stevenpiano.ui.screens.library.ShareSheet
 import dev.stevenjin.stevenpiano.ui.theme.PianoTheme
+import kotlin.coroutines.resume
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 
 /**
  * The one activity: edge to edge, transparent system bars, the four destinations in a frame the
@@ -215,6 +218,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * v1.53: the power menu takes the focus from the app without pausing it, as do the notifications and Android's own
+     * dialogs; a dialog of the app's keeps it in one of the app's windows, and another app or a dark screen pauses it. So
+     * with the app resumed and the focus in none of its windows, a panel of Android's is over it, and the 24 V goes off if
+     * nothing plays, before a shutdown can take Bluetooth down (`RailKeeper.covered`).
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        graph.inFront(hasFocus)
+        if (hasFocus || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        lifecycleScope.launch {
+            delay(COVER_LOOK_MS)   // the app's own dialog has the focus by then, and an app being left has paused
+            if (hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            if (WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }) graph.inFront(true) else graph.androidCovers()
+        }
+    }
+
     /** M90: a touch on the tablet: a piece starting now was started here (who played it, for the People page). */
     override fun onUserInteraction() {
         super.onUserInteraction()
@@ -271,6 +291,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** v1.53: how long after losing the focus the app looks at what took it. */
+        private const val COVER_LOOK_MS = 250L
+
         /** A [Route] path to open at, e.g. from the playback notification. */
         const val EXTRA_TAB = "dev.stevenjin.stevenpiano.TAB"
         private const val TAG = "MainActivity"
