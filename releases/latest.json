@@ -1,9 +1,9 @@
 {
-  "versionCode": 63,
-  "versionName": "1.52",
-  "notes": "The camera's People page and Settings › Camera are now only on the web panel opened over Tailscale; on the internet link they are gone and the tablet refuses every camera request there.",
-  "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.52/steven-piano-1.52.apk",
-  "sha256": "0feb34a597b4eb937fedde4e0c516e9804e4129be3ed4461028de37816187d3c",
-  "sizeBytes": 14709736,
+  "versionCode": 64,
+  "versionName": "1.53",
+  "notes": "The piano's 24 V power now goes off before the tablet does: when the battery is almost empty and not charging, and, if nothing is playing, as soon as the power menu opens. With Full power off, notes that are held go to full power just after the strike (piano firmware 2.1.8 or later), so there is much less electrical noise.",
+  "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.53/steven-piano-1.53.apk",
+  "sha256": "b92e3b6c5e750b1be50aa03702b7c86e932e022e72e16f5971d1e47a15998bf6",
+  "sizeBytes": 14712948,
   "minSdk": 26
 }

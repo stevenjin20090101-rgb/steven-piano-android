@@ -586,7 +586,11 @@
     "versionCode": 64,
     "versionName": "1.53",
     "notes": "The piano's 24 V power now goes off before the tablet does: when the battery is almost empty and not charging, and, if nothing is playing, as soon as the power menu opens. With Full power off, notes that are held go to full power just after the strike (piano firmware 2.1.8 or later), so there is much less electrical noise.",
+    "apkUrl": "https://github.com/stevenjin20090101-rgb/steven-piano-android/releases/download/v1.53/steven-piano-1.53.apk",
+    "sha256": "b92e3b6c5e750b1be50aa03702b7c86e932e022e72e16f5971d1e47a15998bf6",
+    "sizeBytes": 14712948,
+    "minSdk": 26,
     "tag": "v1.53",
-    "draft": true
+    "publishedAt": "2026-12-29"
   }
 ]
