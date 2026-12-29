@@ -43,8 +43,8 @@ android {
         targetSdk = 36
         // -PversionCodeOverride=55 builds a copy that reads as newer than the one installed, for the
         // updater's emulator test (README > Updates); every real build takes the number below.
-        versionCode = providers.gradleProperty("versionCodeOverride").orNull?.toIntOrNull() ?: 63
-        versionName = "1.52"
+        versionCode = providers.gradleProperty("versionCodeOverride").orNull?.toIntOrNull() ?: 64
+        versionName = "1.53"
     }
 
     signingConfigs {

@@ -581,5 +581,12 @@
     "minSdk": 26,
     "tag": "v1.52",
     "publishedAt": "2026-12-07"
+  },
+  {
+    "versionCode": 64,
+    "versionName": "1.53",
+    "notes": "The piano's 24 V power now goes off before the tablet does: when the battery is almost empty and not charging, and, if nothing is playing, as soon as the power menu opens. With Full power off, notes that are held go to full power just after the strike (piano firmware 2.1.8 or later), so there is much less electrical noise.",
+    "tag": "v1.53",
+    "draft": true
   }
 ]

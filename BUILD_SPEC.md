@@ -464,3 +464,7 @@ Tests: `RailKeeperTest` (the shutdown mid-piece, while waking and with a plug th
 the On hours, a fault, an update, another instrument; the edges; the power menu with nothing playing, mid-piece, then a
 shutdown, and during an update), `PianoSettingsRepositoryTest` (the window with Full power
 off, an earlier firmware, the calibration).
+
+## The release: 1.53 (versionCode 64)
+
+The piano's 24 V power now goes off before the tablet does: when the battery is almost empty and not charging, and, if nothing is playing, as soon as the power menu opens. With Full power off, notes that are held go to full power just after the strike (piano firmware 2.1.8 or later), so there is much less electrical noise.
